@@ -1,0 +1,169 @@
+# Docker Compose for Coding Infrastructure
+# Provides containerized MCP servers, web services, and databases
+
+services:
+  # ===========================================
+  # Main Application Container
+  # ===========================================
+  coding-services:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.coding-services
+    container_name: coding-services
+    restart: unless-stopped
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      memgraph:
+        condition: service_healthy
+    environment:
+      # Service ports
+      - SEMANTIC_ANALYSIS_PORT=3848
+      - BROWSER_ACCESS_PORT=3847
+      - CONSTRAINT_MONITOR_PORT=3849
+      - CODE_GRAPH_RAG_PORT=3850
+      - VKB_PORT=8080
+      - HEALTH_DASHBOARD_PORT=3032
+      - HEALTH_DASHBOARD_WS_PORT=3033
+      # Database connections (container networking)
+      - QDRANT_URL=http://qdrant:6333
+      - REDIS_URL=redis://redis:6379
+      - MEMGRAPH_HOST=memgraph
+      - MEMGRAPH_PORT=7687
+      # Bypass corporate proxy for internal Docker networking
+      - no_proxy=qdrant,redis,memgraph,localhost,127.0.0.1,coding-qdrant,coding-redis,coding-memgraph,host.docker.internal
+      - NO_PROXY=qdrant,redis,memgraph,localhost,127.0.0.1,coding-qdrant,coding-redis,coding-memgraph,host.docker.internal
+      # Project paths (mapped via volumes)
+      - TARGET_REPO_PATH=/workspace
+      - CODING_ROOT=/coding
+      # API keys (passed through from host)
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GOOGLE_AI_API_KEY=${GOOGLE_AI_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      # Local LLM - Docker Model Runner (DMR) on host
+      # DMR uses llama.cpp under the hood for local inference
+      - DMR_HOST=host.docker.internal
+      - DMR_PORT=12434
+      # Ollama fallback (if DMR unavailable) - also on host
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+    ports:
+      - "8080:8080"     # VKB Server
+      - "3847:3847"     # Browser Access SSE
+      - "3848:3848"     # Semantic Analysis SSE
+      - "3849:3849"     # Constraint Monitor SSE
+      - "3850:3850"     # Code-Graph-RAG SSE
+      - "3032:3032"     # Health Dashboard HTTP
+      - "3033:3033"     # Health Dashboard WebSocket
+    volumes:
+      # Persistent data
+      - ${CODING_REPO:-.}/.data:/coding/.data
+      - ${CODING_REPO:-.}/.specstory:/coding/.specstory
+      - ${CODING_REPO:-.}/.git:/coding/.git:ro
+      # Workspace access (host repos)
+      - ${HOME}/Agentic:/workspace:ro
+      # Config files (live-mounted to avoid staleness)
+      - ${CODING_REPO:-.}/.env:/coding/.env:ro
+      - ${CODING_REPO:-.}/integrations/mcp-server-semantic-analysis/config:/coding/integrations/mcp-server-semantic-analysis/config:ro
+      # Dashboard build (live-mounted for development)
+      - ${CODING_REPO:-.}/integrations/system-health-dashboard/dist:/coding/integrations/system-health-dashboard/dist:ro
+    networks:
+      - coding-network
+    # Allow container to reach host services (DMR/llama.cpp)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: '4'
+        reservations:
+          memory: 1G
+          cpus: '1'
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # ===========================================
+  # Database Containers
+  # ===========================================
+
+  # Qdrant Vector Database
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: coding-qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"     # HTTP API
+      - "6334:6334"     # gRPC API
+    volumes:
+      - qdrant-data:/qdrant/storage
+    environment:
+      - QDRANT__SERVICE__GRPC_PORT=6334
+    networks:
+      - coding-network
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 3 bash -c 'cat < /dev/null > /dev/tcp/localhost/6333' 2>/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: coding-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    networks:
+      - coding-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Memgraph Graph Database
+  memgraph:
+    image: memgraph/memgraph-platform:latest
+    container_name: coding-memgraph
+    restart: unless-stopped
+    ports:
+      - "7687:7687"     # Bolt protocol
+      - "3100:3000"     # Memgraph Lab (changed to 3100 to avoid conflicts)
+    volumes:
+      - memgraph-data:/var/lib/memgraph
+    environment:
+      - MEMGRAPH="--log-level=WARNING"
+    networks:
+      - coding-network
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'RETURN 1;' | mgconsole || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+# ===========================================
+# Networks
+# ===========================================
+networks:
+  coding-network:
+    driver: bridge
+
+# ===========================================
+# Volumes
+# ===========================================
+volumes:
+  qdrant-data:
+  redis-data:
+  memgraph-data:

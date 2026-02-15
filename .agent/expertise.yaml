@@ -1,0 +1,82 @@
+overview:
+  description: |
+    Cross-project knowledge for the multi-project workspace.
+    Covers patterns shared across savoury, rohlik-mcp, and raedical-co-website.
+  scope: |
+    Shared conventions, commit formats, PR templates, quality gates.
+    Project-specific patterns live in project expertise.yaml files.
+
+core_implementation:
+  primary_files:
+    - path: CLAUDE.md
+      purpose: Workspace-level agent guidance
+    - path: docs/plans/
+      purpose: Implementation plans and specs
+    - path: docs/templates/
+      purpose: Output format templates
+
+  key_conventions:
+    - name: Conventional Commits
+      summary: Structured commit messages (feat/fix/chore/docs)
+    - name: PR Descriptions
+      summary: Summary, Changes, Testing sections
+    - name: Plan-Driven Development
+      summary: Specs before implementation
+
+key_operations:
+  - name: Create Implementation Plan
+    when_to_use: Starting any non-trivial feature work
+    approach: |
+      1. Read design doc from docs/plans/
+      2. Create plan following plan-template.md
+      3. Include exact file paths and code
+      4. Reference relevant skills with @syntax
+    examples:
+      - plan: docs/plans/2026-02-15-agentic-workspace-impl.md
+        note: This plan demonstrates the structure
+    pitfalls:
+      - what: Vague task descriptions
+        why: Implementer has no context
+        instead: Exact paths, complete code
+
+patterns:
+  - name: Feature Development Flow
+    implementation: |
+      1. Research phase
+      2. Plan phase
+      3. Build phase
+      4. Review phase
+      5. Improve phase
+    trade_offs:
+      - advantage: Catches errors early
+        cost: More upfront planning
+    real_examples: []
+
+  - name: Review and Deploy Flow
+    implementation: |
+      1. Validate quality gates
+      2. Review sampling-based
+      3. Merge via PR
+      4. Deploy project-specific
+    trade_offs:
+      - advantage: Quality gates catch issues
+        cost: CI overhead
+    real_examples: []
+
+safety_protocols:
+  - protocol: No Direct Main Pushes
+    description: All changes via feature branches and PRs
+    rationale: Maintains history, enables review
+
+best_practices:
+  - practice: Read CLAUDE.md before project work
+    evidence: Project-specific conventions documented there
+    timestamp: 2026-02-15
+
+known_issues: []
+
+potential_enhancements:
+  - enhancement: Automated quality gate reporting
+    rationale: Track pass/fail rates over time
+    effort: medium
+    timestamp: 2026-02-15

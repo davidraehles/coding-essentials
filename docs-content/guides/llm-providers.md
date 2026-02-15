@@ -1,0 +1,572 @@
+# LLM Provider Setup
+
+Configure cloud and local LLM providers for semantic analysis workflows.
+
+![LLM Mode Control](../images/llm-mode-control.png)
+
+---
+
+## Overview
+
+The coding infrastructure uses LLMs for:
+
+- **Knowledge extraction** (UKB workflows)
+- **Semantic classification** (LSL content routing)
+- **Continuous learning** (real-time session analysis)
+- **Code analysis** (pattern recognition)
+
+You can use subscription providers, cloud APIs, local models, or a combination:
+
+| Mode | Providers | Cost | Privacy | Speed |
+|------|-----------|------|---------|-------|
+| **Subscription** | Claude Code, Copilot | **$0** | Uses existing subscription | Fast (CLI) |
+| **Cloud** | Groq, Anthropic, OpenAI | $$$ | Data sent externally | Fast (API) |
+| **Local** | DMR/llama.cpp | Free | Data stays local | Varies |
+| **Mock** | Simulated | Free | N/A | Instant |
+
+---
+
+## Subscription Providers (Zero Cost)
+
+### Claude Code (Recommended - Zero Cost)
+
+Route requests through your existing Claude max subscription.
+
+**Setup:**
+
+```bash
+# 1. Install Claude Code
+# Download from: https://claude.ai/downloads
+
+# 2. Verify installation
+claude --version
+
+# 3. Authenticate
+claude login
+
+# 4. Test
+claude --print --silent "Say hello"
+```
+
+**No environment variables needed** - uses CLI directly.
+
+**Supported Models:**
+
+- `sonnet` (Claude Sonnet 4.5) - fast and standard tiers
+- `opus` (Claude Opus 4.6) - premium tier
+
+**Features:**
+- ✅ Zero per-token cost
+- ✅ Automatic quota tracking
+- ✅ Exponential backoff on exhaustion
+- ✅ Seamless fallback to API providers
+
+### GitHub Copilot (Zero Cost)
+
+Route requests through your GitHub Copilot subscription.
+
+**Setup:**
+
+```bash
+# 1. Install Copilot CLI
+npm install -g @githubnext/github-copilot-cli
+
+# 2. Verify installation
+copilot-cli --version
+
+# 3. Authenticate via GitHub
+# (Handled automatically if you have Copilot access)
+
+# 4. Test
+copilot-cli --prompt "Say hello" --silent
+```
+
+**No environment variables needed** - uses CLI directly.
+
+**Supported Models:**
+
+- `gpt-4o-mini` (fast tier)
+- `gpt-4o` (standard and premium tiers)
+
+**Features:**
+- ✅ Zero per-token cost
+- ✅ Shared quota tracking
+- ✅ Automatic rotation on exhaustion
+- ✅ Work and personal subscriptions supported
+
+---
+
+## Cloud API Providers
+
+### Groq (Recommended Fallback)
+
+Fastest inference for open models. Recommended for UKB workflows.
+
+```env
+# .env
+GROQ_API_KEY=gsk_...
+```
+
+**Supported Models:**
+
+- `llama-3.3-70b-versatile` (default for semantic analysis)
+- `llama-3.1-8b-instant` (fast, lower quality)
+- `mixtral-8x7b-32768` (good for long context)
+
+### Anthropic Claude
+
+High-quality analysis, used as fallback.
+
+```env
+# .env
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+**Supported Models:**
+
+- `claude-sonnet-4-5` (standard tier)
+- `claude-haiku-4-5` (fast tier)
+- `claude-opus-4-6` (premium tier)
+
+### OpenAI
+
+GPT models and embeddings.
+
+```env
+# .env
+OPENAI_API_KEY=sk-...
+```
+
+**Supported Models:**
+
+- `gpt-4.1` (standard tier)
+- `gpt-4.1-mini` (fast tier)
+- `o4-mini` (premium tier - reasoning)
+- `text-embedding-3-small` (embeddings)
+
+### Google Gemini
+
+Alternative provider.
+
+```env
+# .env
+GOOGLE_API_KEY=...
+```
+
+**Supported Models:**
+
+- `gemini-2.5-flash` (fast and standard tiers)
+- `gemini-2.5-pro` (premium tier)
+
+### GitHub Models
+
+Free tier access to OpenAI models via GitHub.
+
+```env
+# .env
+GITHUB_TOKEN=ghp_...
+```
+
+**Supported Models:**
+
+- `gpt-4.1` (standard tier)
+- `gpt-4.1-mini` (fast tier)
+- `o4-mini` (premium tier)
+
+**Base URL**: `https://models.github.ai/inference/v1`
+
+---
+
+## Local Models (DMR/llama.cpp)
+
+Run models locally for zero cost and complete privacy.
+
+### Architecture
+
+```mermaid
+flowchart LR
+    subgraph Host
+        A[Coding Services] --> B[DMR Port 12434]
+    end
+
+    subgraph Docker
+        B --> C[llama.cpp Server]
+        C --> D[Local Model]
+    end
+```
+
+### Docker Model Runner (DMR)
+
+DMR provides an OpenAI-compatible API for local models.
+
+**Setup:**
+
+1. **Configure Port** (in `.env.ports`):
+
+   ```env
+   DMR_PORT=12434
+   DMR_HOST=localhost
+   ```
+
+2. **Start DMR** (via Docker):
+
+   ```bash
+   # DMR is included in docker-compose.yml
+   # Starts automatically with: coding
+   ```
+
+3. **Verify Connection**:
+
+   ```bash
+   curl http://localhost:12434/v1/models
+   ```
+
+### llama.cpp Direct
+
+For non-Docker setups or custom configurations.
+
+**Build llama.cpp:**
+
+```bash
+git clone https://github.com/ggerganov/llama.cpp
+cd llama.cpp
+make -j
+```
+
+**Start Server:**
+
+```bash
+./llama-server \
+  --model /path/to/model.gguf \
+  --host 0.0.0.0 \
+  --port 12434 \
+  --ctx-size 4096
+```
+
+### Recommended Local Models
+
+| Model | Size | RAM Required | Use Case |
+|-------|------|--------------|----------|
+| `llama-3.2-3b` | 2GB | 4GB | Fast, development |
+| `llama-3.2-8b` | 5GB | 8GB | Balanced |
+| `llama-3.1-70b-q4` | 40GB | 48GB | Production quality |
+| `codellama-34b` | 20GB | 24GB | Code-focused |
+
+### Model Download
+
+```bash
+# Using Hugging Face CLI
+huggingface-cli download TheBloke/Llama-2-7B-GGUF \
+  llama-2-7b.Q4_K_M.gguf \
+  --local-dir ./models
+
+# Or via DMR (if supported)
+curl -X POST http://localhost:12434/v1/models/pull \
+  -d '{"model": "llama-3.2-3b"}'
+```
+
+---
+
+## Unified LLM Layer
+
+All LLM requests route through the `lib/llm/` unified layer, which provides:
+
+- **10 providers**: 2 subscription (Claude Code, Copilot), 5 cloud API, 2 local, 1 mock
+- **Subscription-first routing**: Always tries zero-cost subscriptions before paid APIs
+- **Tier-based routing**: Automatic provider selection based on task complexity
+- **Quota tracking**: Persistent usage tracking with exponential backoff
+- **Circuit breaker**: Prevents cascading failures (threshold: 5 failures, reset: 60s)
+- **LRU cache**: Deduplicates requests (1000 entries, 1-hour TTL)
+- **Metrics tracking**: Cost, performance, and usage stats per provider
+
+**Cost Savings**: ~$50-100/month for active development (all UKB/LSL analysis routes through subscriptions first)
+
+See [LLM Architecture](../architecture/llm-architecture.md) for complete details.
+
+## Tier-Based Routing
+
+Requests are automatically routed based on task complexity and cost optimization:
+
+### Tier Definitions
+
+| Tier | Use Cases | Provider Priority | Cost |
+|------|-----------|-------------------|------|
+| **Fast** | Simple extraction, parsing, basic classification | Claude Code → Copilot → Groq | **$0** → Lowest |
+| **Standard** | Semantic analysis, ontology classification, documentation | Claude Code → Copilot → Groq → Anthropic → OpenAI | **$0** → Medium |
+| **Premium** | Insight generation, pattern recognition, QA review | Claude Code → Copilot → Anthropic → OpenAI → Groq | **$0** → Highest |
+
+### Routing Flow
+
+```mermaid
+flowchart TB
+    A[LLM Request] --> B{Determine Tier}
+    B -->|Fast| C[Claude Code → Copilot → Groq]
+    B -->|Standard| D[Claude Code → Copilot → Groq → Anthropic → OpenAI]
+    B -->|Premium| E[Claude Code → Copilot → Anthropic → OpenAI → Groq]
+    C --> F{Quota Available?}
+    D --> F
+    E --> F
+    F -->|No| G[Skip to Next Provider]
+    F -->|Yes| H{Circuit Breaker OK?}
+    H -->|No| G
+    H -->|Yes| I{Check Cache}
+    I -->|Hit| J[Return Cached]
+    I -->|Miss| K[Make Request]
+    K --> L{Success?}
+    L -->|Yes| M[Record Usage & Cache]
+    M --> N[Return Result]
+    L -->|No - Quota| O[Mark Exhausted]
+    O --> G
+    L -->|No - Other| P{More Providers?}
+    P -->|Yes| F
+    P -->|No| Q[Try Local: DMR → Ollama]
+    Q --> R{Success?}
+    R -->|Yes| N
+    R -->|No| S[Fail with Error]
+```
+
+### Configuration
+
+Tier routing is configured in `config/llm-providers.yaml`:
+
+```yaml
+provider_priority:
+  fast: ["claude-code", "copilot", "groq"]
+  standard: ["claude-code", "copilot", "groq", "anthropic", "openai"]
+  premium: ["claude-code", "copilot", "anthropic", "openai", "groq"]
+
+task_tiers:
+  fast:
+    - git_file_extraction
+    - commit_message_parsing
+    - basic_classification
+  standard:
+    - git_history_analysis
+    - semantic_code_analysis
+    - ontology_classification
+  premium:
+    - insight_generation
+    - observation_generation
+    - pattern_recognition
+
+# Subscription quota tracking
+providers:
+  claude-code:
+    cliCommand: "claude"
+    quotaTracking:
+      enabled: true
+      softLimitPerHour: 100
+  copilot:
+    cliCommand: "copilot-cli"
+    quotaTracking:
+      enabled: true
+      softLimitPerHour: 100
+```
+
+---
+
+## Semantic Workload Routing
+
+Different workloads are routed to appropriate providers:
+
+![Local LLM Fallback](../images/local-llm-fallback.png)
+
+### Routing Rules
+
+| Workload | Default Provider | Rationale |
+|----------|------------------|-----------|
+| **Knowledge Extraction** | Groq (llama-70b) | Needs quality + speed |
+| **Semantic Classification** | Local or Groq | High volume, lower quality OK |
+| **Embedding Generation** | OpenAI or Local | Vector consistency |
+| **Sensitive Content** | Local only | Privacy requirement |
+| **Budget Exceeded** | Local only | Cost control |
+
+### Sensitivity-Based Routing
+
+The 5-layer sensitivity classifier automatically routes:
+
+- **Safe content** → Cloud providers (fast, accurate)
+- **Sensitive content** → Local models (private, free)
+
+Sensitive patterns detected:
+
+- API keys and tokens
+- Passwords and credentials
+- Email addresses
+- Corporate identifiers
+- Financial data
+
+---
+
+## Workflow-Specific Configuration
+
+### UKB Workflows
+
+```env
+# .env
+UKB_LLM_PROVIDER=groq
+UKB_LLM_MODEL=llama-3.3-70b-versatile
+UKB_FALLBACK_PROVIDER=local
+```
+
+### Continuous Learning
+
+```env
+# .env
+LEARNING_LLM_PROVIDER=groq
+LEARNING_BUDGET_LIMIT=8.33  # Monthly limit in USD
+LEARNING_FALLBACK_TO_LOCAL=true
+```
+
+### LSL Classification
+
+```env
+# .env
+LSL_CLASSIFIER_PROVIDER=local  # Use local for privacy
+LSL_CLASSIFIER_MODEL=llama-3.2-3b
+```
+
+---
+
+## Debug Mode
+
+For development and testing, use mock or local modes:
+
+### Mock Mode
+
+Returns simulated responses without LLM calls:
+
+```bash
+# Via Claude chat
+ukb debug  # Enables mock mode
+
+# Via environment
+export SEMANTIC_LLM_MODE=mock
+```
+
+### Local-Only Mode
+
+Force all calls to local models:
+
+```bash
+export SEMANTIC_LLM_MODE=local
+```
+
+### Provider Override
+
+Force a specific provider:
+
+```bash
+export SEMANTIC_LLM_PROVIDER=groq
+export SEMANTIC_LLM_MODEL=llama-3.3-70b-versatile
+```
+
+---
+
+## Cost Management
+
+### Budget Tracking
+
+The system tracks LLM costs per provider:
+
+```bash
+# Check current budget status
+curl http://localhost:3848/api/budget
+```
+
+Response:
+
+```json
+{
+  "monthlyLimit": 8.33,
+  "used": 2.45,
+  "remaining": 5.88,
+  "percentage": 29.4,
+  "providers": {
+    "groq": 1.20,
+    "anthropic": 0.85,
+    "openai": 0.40
+  }
+}
+```
+
+### Provider Costs
+
+| Provider | Input (per 1M tokens) | Output (per 1M tokens) | Notes |
+|----------|----------------------|------------------------|-------|
+| **Claude Code** | **$0** | **$0** | Uses existing subscription |
+| **GitHub Copilot** | **$0** | **$0** | Uses existing subscription |
+| Groq | $0.40 | $0.60 | Fast fallback |
+| Anthropic Claude Sonnet 4.5 | $3.00 | $15.00 | Standard fallback |
+| Anthropic Claude Opus 4.6 | $5.00 | $25.00 | Premium fallback |
+| OpenAI GPT-4.1 | $2.50 | $10.00 | Fallback |
+| Google Gemini 2.5 Flash | $0.35 | $1.05 | Fallback |
+| GitHub Models | Free (rate limited) | Free (rate limited) | API access |
+| Local (DMR) | $0 | $0 | Final fallback |
+
+**Cost Savings Example**:
+- Before: 170 requests/day × $0.01 avg = **$51/month**
+- After: 170 requests/day × $0 (subscriptions) = **$0/month** ✅
+
+### Budget Alerts
+
+Configure alerts in `.env`:
+
+```env
+BUDGET_ALERT_50=log      # Log at 50%
+BUDGET_ALERT_80=warn     # Warning at 80%
+BUDGET_ALERT_90=notify   # Notification at 90%
+BUDGET_EXCEEDED=local    # Switch to local when exceeded
+```
+
+---
+
+## Troubleshooting
+
+### DMR Not Responding
+
+```bash
+# Check if DMR is running
+curl http://localhost:12434/health
+
+# Check Docker container
+docker ps | grep dmr
+
+# View logs
+docker logs coding-dmr
+```
+
+### Model Not Found
+
+```bash
+# List available models
+curl http://localhost:12434/v1/models
+
+# Pull model (if DMR supports)
+curl -X POST http://localhost:12434/v1/models/pull \
+  -d '{"model": "llama-3.2-3b"}'
+```
+
+### Slow Local Inference
+
+- Use smaller quantized models (Q4_K_M)
+- Increase context size only if needed
+- Ensure GPU acceleration is enabled
+- Check available RAM
+
+### Provider Timeout
+
+```env
+# Increase timeout (milliseconds)
+LLM_TIMEOUT=60000
+LLM_RETRY_COUNT=3
+LLM_RETRY_DELAY=1000
+```
+
+---
+
+## Related Documentation
+
+- [Health Dashboard](health-dashboard.md) - Workflow debug controls
+- [Knowledge Workflows](knowledge-workflows.md) - UKB system details
+- [Configuration](../getting-started/configuration.md) - API keys setup

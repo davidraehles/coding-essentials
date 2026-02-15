@@ -1,0 +1,91 @@
+overview:
+  description: |
+    Task coordination and parallelism expert domain.
+    Handles Task tool usage, orchestrator patterns, single-message parallelism.
+  scope: |
+    Task spawning, context isolation, parallel execution, spec-as-artifact.
+    Does not implement directly - coordinates other agents.
+
+core_implementation:
+  primary_files:
+    - path: docs/plans/
+      purpose: Spec files for coordination
+    - path: .agent/workflows/
+      purpose: Workflow definitions
+
+  key_conventions:
+    - name: Single-Message Parallelism
+      summary: All parallel Tasks in one message for true concurrency
+    - name: Context Isolation
+      summary: Subagents get fresh context, return summaries
+    - name: Spec-as-Artifact
+      summary: Coordination via shared files, not context passing
+
+key_operations:
+  - name: Spawn Parallel Tasks
+    when_to_use: Multiple independent tasks within same domain
+    approach: |
+      1. Analyze dependency graph
+      2. Group into batches by dependencies
+      3. Spawn all independent tasks in SINGLE message
+      4. Wait for results
+      5. Spawn dependent tasks
+    pitfalls:
+      - what: Sequential Task calls
+        why: Serializes execution
+        instead: All Tasks in one message
+
+  - name: Create Spec File
+    when_to_use: Before spawning build agents
+    approach: |
+      1. Write spec to docs/plans/{feature}-spec.md
+      2. Include all context needed
+      3. Reference expertise path
+      4. Verify file exists before spawning
+
+  - name: Synthesize Results
+    when_to_use: After parallel agents complete
+    approach: |
+      1. Collect structured outputs from each agent
+      2. Identify cross-cutting concerns
+      3. Create unified summary
+      4. Queue next phase
+
+patterns:
+  - name: Orchestrator Pattern
+    implementation: |
+      1. Scout phase: Explore codebase
+      2. Plan phase: Create spec file
+      3. Build phase: Spawn workers in parallel
+      4. Review phase: Quality gates
+      5. Validate phase: Run tests
+    trade_offs:
+      - advantage: Parallelism with coordination
+        cost: Orchestrator overhead
+    real_examples: []
+
+  - name: Expert Swarm Pattern
+    implementation: |
+      1. Expert lead creates specs
+      2. Workers inherit expertise via path-passing
+      3. Parallel execution (single message)
+      4. Synthesis by expert lead
+      5. Improve agent post-swarm
+    trade_offs:
+      - advantage: Scale + consistency
+        cost: Expertise file overhead
+    real_examples: []
+
+safety_protocols:
+  - protocol: Verify Spec Exists Before Build
+    description: Always check spec file exists before spawning build agent
+    rationale: Prevents agents from proceeding without context
+
+best_practices:
+  - practice: Workers return summaries, not full content
+    evidence: Keeps orchestrator context clean
+    timestamp: 2026-02-15
+
+known_issues: []
+
+potential_enhancements: []

@@ -1,0 +1,70 @@
+overview:
+  description: |
+    External source research and synthesis expert domain.
+    Handles web research, documentation analysis, source synthesis.
+  scope: |
+    WebSearch, WebFetch, documentation reading, research summaries.
+    Does not implement - produces research artifacts.
+
+core_implementation:
+  primary_files:
+    - path: docs/plans/
+      purpose: Research summaries and artifacts
+    - path: CLAUDE.md
+      purpose: Project-specific context
+
+  key_conventions:
+    - name: Research as Artifact
+      summary: Research outputs as files, not context
+    - name: Source Attribution
+      summary: Cite all sources with URLs
+
+key_operations:
+  - name: Research Topic
+    when_to_use: Starting feature work, need external context
+    approach: |
+      1. Define research questions
+      2. Search for relevant sources
+      3. Fetch and analyze content
+      4. Synthesize findings
+      5. Create research summary
+    pitfalls:
+      - what: Vague research goals
+        why: Unfocused search results
+        instead: Specific questions to answer
+
+  - name: Synthesize Sources
+    when_to_use: Multiple sources collected
+    approach: |
+      1. Extract key points from each source
+      2. Identify patterns across sources
+      3. Note contradictions
+      4. Create unified summary
+      5. Cite all sources
+
+patterns:
+  - name: Research Phase
+    implementation: |
+      1. Define scope and questions
+      2. Parallel source searches
+      3. Fetch relevant content
+      4. Synthesize findings
+      5. Create docs/plans/{feature}-research.md
+    trade_offs:
+      - advantage: Grounded planning
+        cost: Research overhead
+    real_examples: []
+
+safety_protocols:
+  - protocol: Cite All Sources
+    description: Every claim must have source attribution
+    rationale: Enables verification and follow-up
+
+best_practices:
+  - practice: Create research summary artifact
+    evidence: Enables plan phase to reference
+    timestamp: 2026-02-15
+
+known_issues: []
+
+potential_enhancements: []

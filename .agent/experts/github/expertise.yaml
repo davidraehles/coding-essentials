@@ -1,0 +1,109 @@
+overview:
+  description: |
+    Git and GitHub operations expert domain.
+    Handles commits, branches, PRs, issues, and release management.
+  scope: |
+    Git commands, GitHub CLI (gh), branch workflows, PR structure.
+    Does not handle deployment (separate workflow).
+
+core_implementation:
+  primary_files:
+    - path: .git/
+      purpose: Local repository state
+    - path: .github/
+      purpose: GitHub-specific configurations
+    - path: CLAUDE.md
+      purpose: Project-specific conventions
+
+  key_conventions:
+    - name: Conventional Commits
+      summary: Structured commit message format (feat/fix/chore/docs)
+    - name: Feature Branch Workflow
+      summary: Branch per feature, PR for merge
+    - name: Co-Author Attribution
+      summary: Include Co-Authored-By for AI contributions
+
+key_operations:
+  - name: Create Conventional Commit
+    when_to_use: Committing any change to repository
+    approach: |
+      Format: <type>(<scope>): <description>
+      
+      Types: feat, fix, chore, docs, test, refactor, perf, ci, build, style
+      
+      Always include:
+      - Descriptive body explaining "why"
+      - Co-Authored-By: Claude <noreply@anthropic.com> if AI-assisted
+    examples:
+      - type: feat
+        message: "feat(auth): add OAuth2 login\n\nImplements Google OAuth.\n\nCloses #42"
+    pitfalls:
+      - what: Generic commit messages
+        why: Unclear what changed or why
+        instead: Specific description with type and scope
+
+  - name: Create Feature Branch
+    when_to_use: Starting new feature work
+    approach: |
+      1. Branch from main/master
+      2. Name: feature/<issue>-<slug> or feature/<slug>
+      3. Push regularly for backup
+    examples:
+      - branch: feature/42-oauth-login
+        note: Links to issue, descriptive slug
+
+  - name: Create Pull Request
+    when_to_use: Feature complete, ready for review
+    approach: |
+      1. Ensure all commits follow Conventional Commits
+      2. Push branch to remote
+      3. Use gh pr create with template
+      4. Include summary, changes, testing sections
+    examples:
+      - command: gh pr create --fill
+        note: Uses commit history for PR body
+
+patterns:
+  - name: Feature Branch Workflow
+    implementation: |
+      1. Create issue describing feature
+      2. Create branch: feature/<issue>-<slug>
+      3. Make commits following Conventional Commits
+      4. Push branch regularly
+      5. Create PR when ready
+      6. Address review feedback
+      7. Squash merge to main
+      8. Delete branch
+    trade_offs:
+      - advantage: Isolated development, clear PR scope
+        cost: Overhead of branch management
+    real_examples: []
+
+  - name: Direct to Main
+    implementation: |
+      1. Make changes directly on main
+      2. Commit with Conventional Commits
+      3. Push immediately
+    trade_offs:
+      - advantage: Fast, minimal overhead
+        cost: No review gate, riskier
+    real_examples: []
+
+safety_protocols:
+  - protocol: Never Force Push Without Request
+    description: Do not use git push --force without explicit user request
+    rationale: Rewrites history, breaks collaborators repos
+    exception: User explicitly requests for known reason
+
+  - protocol: No Credential Commits
+    description: Never commit .env, credentials, API keys
+    rationale: Security breach risk
+
+best_practices:
+  - practice: Write descriptive commit bodies
+    evidence: Helps future developers understand intent
+    timestamp: 2026-02-15
+
+known_issues: []
+
+potential_enhancements: []

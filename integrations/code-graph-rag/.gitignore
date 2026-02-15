@@ -1,0 +1,27 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+.env
+.tmp
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.claude/
+.qdrant_code_embeddings/
+
+# Runtime data (not committed)
+.cache/
+config/
+shared-data/
+tmp/
+
+# Lock files
+uv.lock
+.DS_Store

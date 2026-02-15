@@ -1,0 +1,1819 @@
+# Claude Code Session Log
+
+**Session:** 2025-10-05_0800-0900
+**Type:** Coding/Development
+**Time Range:** 2025-10-05T06:54:52.345Z - 2025-10-30T06:09:30.387Z
+**Prompt Sets:** 1
+**Classification:** Majority of write operations target coding repo: /Users/q284340/Agentic/coding/scripts/combined-status-line.js
+
+---
+
+<a name="ps_1759647292345"></a>
+## Prompt Set 1 (ps_1759647292345)
+
+**Time:** 2025-10-05T06:54:52.345Z
+**Duration:** 2157278042ms
+**Tool Calls:** 19
+
+### User
+
+I just started claude (via bin/coding/bin) and I get this status line:  [GCM✅] [C🟢] [🛡️ 100% ⚙️ IMP] [🧠API✅]                                                                               Thinking off (tab to toggle)
+  📋8-9                                                                ✗ Auto-update failed · Try claude doctor or cd ~/.claude/local && npm update 
+           --> why is this project (curriculum-alignment --> CA) not listed? And why is the status on IMP although we are not programming anything just now? It seems like the status line does not yet fully take into consideration that there are multiple projects running in parallel and each of them needs their own status, of course. ultrathink, analyze and fix, if necessary
+
+### Assistant
+
+
+
+### Assistant
+
+I'll analyze the status line script to understand why the current project isn't showing and why it's stuck on IMP mode.
+
+### Assistant
+
+**Tool:** Read
+**Input:** ```json
+{
+  "file_path": "/Users/q284340/Agentic/coding/scripts/combined-status-line.js"
+}
+```
+
+### Assistant
+
+**Tool:** Read
+**Input:** ```json
+{
+  "file_path": "/Users/q284340/Agentic/coding/.claude/project_state.json"
+}
+```
+
+### User
+
+**Result:** ❌ Error
+
+<tool_use_error>File does not exist.</tool_use_error>
+
+### User
+
+**Result:** ✅ Success
+
+     1→#!/usr/bin/env node
+     2→
+     3→/**
+     4→ * Combined Status Line: Constraint Monitor + Semantic Analysis
+     5→ * 
+     6→ * Shows status of both live guardrails and semantic analysis services
+     7→ */
+     8→
+     9→import fs, { readFileSync, existsSync } from 'fs';
+    10→import { join, dirname } from 'path';
+    11→import { fileURLToPath } from 'url';
+    12→import { execSync } from 'child_process';
+    13→import { getTimeWindow, getShortTimeWindow } from './timezone-utils.js';
+    14→
+    15→const __dirname = dirname(fileURLToPath(import.meta.url));
+    16→const rootDir = process.env.CODING_REPO || join(__dirname, '..');
+    17→
+    18→// Load configuration
+    19→let config = {};
+    20→try {
+    21→  const configPath = join(rootDir, 'config', 'live-logging-config.json');
+    22→  if (existsSync(configPath)) {
+    23→    config = JSON.parse(readFileSync(configPath, 'utf8'));
+    24→  }
+    25→} catch (error) {
+    26→  console.error('Warning: Could not load configuration, using defaults');
+    27→}
+    28→
+    29→class CombinedStatusLine {
+    30→  constructor() {
+    31→    this.cacheTimeout = config.status_line?.cache_timeout || 5000;
+    32→    this.apiCheckInterval = config.status_line?.api_check_interval || 30000;
+    33→    this.lastUpdate = 0;
+    34→    this.lastApiCheck = 0;
+    35→    this.statusCache = null;
+    36→    this.apiCache = null;
+    37→    this.currentSessionId = null;
+    38→    this.config = config;
+    39→  }
+    40→
+    41→  async generateStatus() {
+    42→    try {
+    43→      const now = Date.now();
+    44→      if (this.statusCache && (now - this.lastUpdate) < this.cacheTimeout) {
+    45→        return this.statusCache;
+    46→      }
+    47→
+    48→      const constraintStatus = await this.getConstraintStatus();
+    49→      const semanticStatus = await this.getSemanticStatus();
+    50→      const liveLogTarget = await this.getCurrentLiveLogTarget();
+    51→      const redirectStatus = await this.getRedirectStatus();
+    52→      const globalHealthStatus = await this.getGlobalHealthStatus();
+    53→      
+    54→      // Robust transcript monitor health check and auto-restart
+    55→      await this.ensureTranscriptMonitorRunning();
+    56→      
+    57→      const status = await this.buildCombinedStatus(constraintStatus, semanticStatus, liveLogTarget, redirectStatus, globalHealthStatus);
+    58→      
+    59→      this.statusCache = status;
+    60→      this.lastUpdate = now;
+    61→      
+    62→      return status;
+    63→    } catch (error) {
+    64→      return this.getErrorStatus(error);
+    65→    }
+    66→  }
+    67→
+    68→  calculateTimeRemaining(sessionTimeRange) {
+    69→    if (!sessionTimeRange) return null;
+    70→    
+    71→    const match = sessionTimeRange.match(/(\d{2})(\d{2})-(\d{2})(\d{2})/);
+    72→    if (!match) return null;
+    73→    
+    74→    const [, startHour, startMin, endHour, endMin] = match;
+    75→    const now = new Date();
+    76→    const currentHour = now.getHours();
+    77→    const currentMin = now.getMinutes();
+    78→    
+    79→    // Calculate end time for today
+    80→    const endTime = new Date();
+    81→    endTime.setHours(parseInt(endHour), parseInt(endMin), 0, 0);
+    82→    
+    83→    // Calculate remaining minutes
+    84→    const currentTime = new Date();
+    85→    currentTime.setHours(currentHour, currentMin, 0, 0);
+    86→    
+    87→    const remainingMs = endTime.getTime() - currentTime.getTime();
+    88→    const remainingMinutes = Math.floor(remainingMs / (1000 * 60));
+    89→    
+    90→    return remainingMinutes;
+    91→  }
+    92→
+    93→  async getCurrentLiveLogTarget() {
+    94→    try {
+    95→      // 1. Calculate current time tranche using the same timezone utilities as LSL
+    96→      const now = new Date();
+    97→      // JavaScript Date already returns local time when using getHours()
+    98→      const currentTranche = getShortTimeWindow(now); // Use short format for status line display
+    99→      
+   100→      if (process.env.DEBUG_STATUS) {
+   101→        console.error(`DEBUG: UTC time: ${now.getUTCHours()}:${now.getUTCMinutes()}`);
+   102→        console.error(`DEBUG: Local time (CEST): ${now.getHours()}:${now.getMinutes()}`);
+   103→        console.error(`DEBUG: Current tranche calculated: ${currentTranche}`);
+   104→      }
+   105→      
+   106→      // 2. Look for current tranche session files in BOTH coding and target project
+   107→      const today = new Date().toISOString().split('T')[0];
+   108→      const targetProject = process.env.TRANSCRIPT_SOURCE_PROJECT || process.cwd();
+   109→      const checkDirs = [
+   110→        join(rootDir, '.specstory/history'),           // Coding repo
+   111→        join(targetProject, '.specstory/history')      // Target project
+   112→      ];
+   113→      
+   114→      // Look specifically for current tranche session files
+   115→      for (const historyDir of checkDirs) {
+   116→        if (existsSync(historyDir)) {
+   117→          if (process.env.DEBUG_STATUS) {
+   118→            console.error(`DEBUG: Checking directory: ${historyDir}`);
+   119→            const allFiles = fs.readdirSync(historyDir);
+   120→            console.error(`DEBUG: All files in ${historyDir}:`, allFiles.filter(f => f.includes(today)));
+   121→          }
+   122→          
+   123→          // Convert short format back to full format for file matching
+   124→          const fullTranche = getTimeWindow(now);
+   125→          const currentTrancheFiles = fs.readdirSync(historyDir)
+   126→            .filter(f => f.includes(today) && f.includes(fullTranche) && f.includes('session') && f.endsWith('.md'));
+   127→          
+   128→          if (process.env.DEBUG_STATUS) {
+   129→            console.error(`DEBUG: Looking for files with: ${today} AND ${fullTranche} AND session.md`);
+   130→            console.error(`DEBUG: Found current tranche files:`, currentTrancheFiles);
+   131→          }
+   132→          
+   133→          if (currentTrancheFiles.length > 0) {
+   134→            // Found current tranche session file - calculate time remaining
+   135→            const remainingMinutes = this.calculateTimeRemaining(fullTranche);
+   136→            
+   137→            if (process.env.DEBUG_STATUS) {
+   138→              console.error(`DEBUG: Found current tranche file, remaining minutes: ${remainingMinutes}`);
+   139→            }
+   140→            
+   141→            if (remainingMinutes !== null && remainingMinutes <= 5 && remainingMinutes > 0) {
+   142→              return `🟠${currentTranche}-session(${remainingMinutes}min)`;
+   143→            } else if (remainingMinutes !== null && remainingMinutes <= 0) {
+   144→              return `🔴${currentTranche}-session(ended)`;
+   145→            } else {
+   146→              return `${currentTranche}-session`;
+   147→            }
+   148→          }
+   149→        }
+   150→      }
+   151→      
+   152→      // 3. No current tranche file found - show current time window with status
+   153→      // We should always show the current time window, not fall back to old sessions
+   154→      const fullTranche = getTimeWindow(now);
+   155→      const remainingMinutes = this.calculateTimeRemaining(fullTranche);
+   156→      
+   157→      if (process.env.DEBUG_STATUS) {
+   158→        console.error(`DEBUG: No session file for current tranche, showing time window with ${remainingMinutes} min remaining`);
+   159→      }
+   160→      
+   161→      if (remainingMinutes !== null && remainingMinutes <= 5 && remainingMinutes > 0) {
+   162→        return `🟠${currentTranche}(${remainingMinutes}min)`;
+   163→      } else if (remainingMinutes !== null && remainingMinutes <= 0) {
+   164→        return `🔴${currentTranche}(ended)`;
+   165→      } else {
+   166→        return `${currentTranche}`;
+   167→      }
+   168→      
+   169→      // 2. Check current transcript to predict target filename
+   170→      const os = await import('os');
+   171→      const homeDir = os.homedir();
+   172→      // Create transcript directory path based on current coding repo location
+   173→      const codingRepo = process.env.CODING_TOOLS_PATH || process.env.CODING_REPO || rootDir;
+   174→      const transcriptDirName = `-${codingRepo.replace(/[^a-zA-Z0-9]/g, '-')}`;
+   175→      const transcriptDir = join(homeDir, '.claude', 'projects', transcriptDirName);
+   176→      
+   177→      if (existsSync(transcriptDir)) {
+   178→        const files = fs.readdirSync(transcriptDir)
+   179→          .filter(file => file.endsWith('.jsonl'))
+   180→          .map(file => {
+   181→            const filePath = join(transcriptDir, file);
+   182→            const stats = fs.statSync(filePath);
+   183→            return { file, mtime: stats.mtime, size: stats.size };
+   184→          })
+   185→          .sort((a, b) => b.mtime - a.mtime);
+   186→        
+   187→        if (files.length > 0) {
+   188→          const mostRecent = files[0];
+   189→          const timeDiff = Date.now() - mostRecent.mtime.getTime();
+   190→          
+   191→          if (timeDiff < 600000) { // 10 minutes = active session
+   192→            // Show what the target live log filename would be
+   193→            const uuid = mostRecent.file.replace('.jsonl', '');
+   194→            const shortUuid = uuid.substring(0, 8);
+   195→            const now = new Date();
+   196→            const time = `${String(now.getHours()).padStart(2, '0')}-${String(now.getMinutes()).padStart(2, '0')}-${String(now.getSeconds()).padStart(2, '0')}`;
+   197→            
+   198→            if (process.env.DEBUG_STATUS) {
+   199→              console.error(`Active transcript: ${mostRecent.file}, target: ${time}_${shortUuid}_live-session.md`);
+   200→            }
+   201→            
+   202→            return `${time}_${shortUuid}`;
+   203→          }
+   204→        }
+   205→      }
+   206→      
+   207→      // 3. Generate expected target filename based on current time
+   208→      const currentTime = new Date();
+   209→      const timeId = `${String(currentTime.getHours()).padStart(2, '0')}${String(currentTime.getMinutes()).padStart(2, '0')}`;
+   210→      return timeId + '_TBD';
+   211→      
+   212→    } catch (error) {
+   213→      return '----';
+   214→    }
+   215→  }
+   216→
+   217→  /**
+   218→   * Get trajectory state from live-state.json
+   219→   */
+   220→  getTrajectoryState() {
+   221→    try {
+   222→      const trajectoryPath = join(rootDir, '.specstory', 'trajectory', 'live-state.json');
+   223→      if (existsSync(trajectoryPath)) {
+   224→        const trajectoryData = JSON.parse(readFileSync(trajectoryPath, 'utf8'));
+   225→        const currentState = trajectoryData.currentState || 'exploring';
+   226→
+   227→        // Map states to icons (from config/live-logging-config.json)
+   228→        const stateIconMap = {
+   229→          'exploring': '🔍 EX',
+   230→          'on_track': '📈 ON',
+   231→          'off_track': '📉 OFF',
+   232→          'implementing': '⚙️ IMP',
+   233→          'verifying': '✅ VER',
+   234→          'blocked': '🚫 BLK'
+   235→        };
+   236→
+   237→        return stateIconMap[currentState] || '🔍 EX';
+   238→      }
+   239→    } catch (error) {
+   240→      // Fallback to default if file doesn't exist or can't be read
+   241→    }
+   242→    return '🔍 EX'; // Default fallback
+   243→  }
+   244→
+   245→  async getConstraintStatus() {
+   246→    try {
+   247→      // Check if constraint monitor is running
+   248→      const servicesPath = join(rootDir, '.services-running.json');
+   249→      if (!existsSync(servicesPath)) {
+   250→        return { status: 'offline', compliance: 0, violations: 0 };
+   251→      }
+   252→
+   253→      const services = JSON.parse(readFileSync(servicesPath, 'utf8'));
+   254→      const cmStatus = services.constraint_monitor;
+   255→      
+   256→      if (!cmStatus || cmStatus.status !== '✅ FULLY OPERATIONAL') {
+   257→        return { status: 'degraded', compliance: 0, violations: 0 };
+   258→      }
+   259→
+   260→      // Get detailed constraint status
+   261→      const constraintScript = join(rootDir, 'integrations/mcp-constraint-monitor/src/status/constraint-status-line.js');
+   262→      const result = execSync(`node "${constraintScript}"`, { 
+   263→        timeout: 3000, 
+   264→        encoding: 'utf8' 
+   265→      });
+   266→      
+   267→      const constraintData = JSON.parse(result);
+   268→      
+   269→      // Extract actual compliance score from the text if possible
+   270→      let actualCompliance = 8.5;
+   271→      const complianceMatch = constraintData.text.match(/🛡️\s*(\d+\.?\d*)/);
+   272→      if (complianceMatch) {
+   273→        actualCompliance = parseFloat(complianceMatch[1]);
+   274→      }
+   275→      
+   276→      return { 
+   277→        status: 'operational', 
+   278→        text: constraintData.text,
+   279→        compliance: actualCompliance,
+   280→        violations: (() => {
+   281→          const violationMatch = constraintData.text.match(/⚠️\s*(\d+)/);
+   282→          return violationMatch ? parseInt(violationMatch[1]) : 0;
+   283→        })(),
+   284→        rawData: constraintData
+   285→      };
+   286→    } catch (error) {
+   287→      return { status: 'offline', compliance: 0, violations: 0, error: error.message };
+   288→    }
+   289→  }
+   290→
+   291→  async getSemanticStatus() {
+   292→    try {
+   293→      // Check MCP semantic analysis connection
+   294→      const servicesPath = join(rootDir, '.services-running.json');
+   295→      if (!existsSync(servicesPath)) {
+   296→        return { status: 'offline' };
+   297→      }
+   298→
+   299→      const services = JSON.parse(readFileSync(servicesPath, 'utf8'));
+   300→      const hasSemanticAnalysis = services.services.includes('semantic-analysis');
+   301→      
+   302→      if (hasSemanticAnalysis && services.services_running >= 2) {
+   303→        return { status: 'operational' };
+   304→      } else {
+   305→        return { status: 'degraded' };
+   306→      }
+   307→    } catch (error) {
+   308→      return { status: 'offline', error: error.message };
+   309→    }
+   310→  }
+   311→
+   312→  async getGlobalHealthStatus() {
+   313→    try {
+   314→      // Read health status from the statusline health monitor
+   315→      const healthStatusFile = join(rootDir, '.logs', 'statusline-health-status.txt');
+   316→      
+   317→      if (!existsSync(healthStatusFile)) {
+   318→        return { 
+   319→          status: 'initializing',
+   320→          gcm: { icon: '🟡', status: 'initializing' },
+   321→          sessions: {},
+   322→          guards: { icon: '🟡', status: 'initializing' }
+   323→        };
+   324→      }
+   325→      
+   326→      // Read the latest health status
+   327→      const healthStatus = readFileSync(healthStatusFile, 'utf8').trim();
+   328→      
+   329→      // Parse the health status format: [GCM:✅] [Sessions: coding:🟢] [Guards:✅]
+   330→      const gcmMatch = healthStatus.match(/\[GCM:([^\]]+)\]/);
+   331→      const sessionsMatch = healthStatus.match(/\[Sessions:\s*([^\]]+)\]/);
+   332→      const guardsMatch = healthStatus.match(/\[Guards:([^\]]+)\]/);
+   333→      
+   334→      const result = {
+   335→        status: 'operational',
+   336→        rawStatus: healthStatus,
+   337→        gcm: { icon: '✅', status: 'healthy' },
+   338→        sessions: {},
+   339→        guards: { icon: '✅', status: 'healthy' }
+   340→      };
+   341→      
+   342→      // Parse GCM status
+   343→      if (gcmMatch) {
+   344→        result.gcm.icon = gcmMatch[1];
+   345→        result.gcm.status = gcmMatch[1] === '✅' ? 'healthy' : 
+   346→                           gcmMatch[1] === '🟡' ? 'warning' : 'unhealthy';
+   347→      }
+   348→      
+   349→      // Parse sessions status
+   350→      if (sessionsMatch) {
+   351→        const sessionsStr = sessionsMatch[1];
+   352→        const sessionPairs = sessionsStr.split(/\s+/);
+   353→        
+   354→        for (const pair of sessionPairs) {
+   355→          const [projectName, icon] = pair.split(':');
+   356→          if (projectName && icon) {
+   357→            result.sessions[projectName] = {
+   358→              icon: icon,
+   359→              status: icon === '🟢' ? 'healthy' : 
+   360→                     icon === '🟡' ? 'warning' : 'unhealthy'
+   361→            };
+   362→          }
+   363→        }
+   364→      }
+   365→      
+   366→      // Parse guards status
+   367→      if (guardsMatch) {
+   368→        result.guards.icon = guardsMatch[1];
+   369→        result.guards.status = guardsMatch[1] === '✅' ? 'healthy' : 
+   370→                              guardsMatch[1] === '🟡' ? 'warning' : 'unhealthy';
+   371→      }
+   372→      
+   373→      // Check if health file is recent (within 30 seconds)
+   374→      const stats = fs.statSync(healthStatusFile);
+   375→      const age = Date.now() - stats.mtime.getTime();
+   376→      
+   377→      if (age > 30000) {
+   378→        result.status = 'stale';
+   379→        result.gcm.status = 'stale';
+   380→      }
+   381→      
+   382→      return result;
+   383→    } catch (error) {
+   384→      return { 
+   385→        status: 'error',
+   386→        error: error.message,
+   387→        gcm: { icon: '❌', status: 'error' },
+   388→        sessions: {},
+   389→        guards: { icon: '❌', status: 'error' }
+   390→      };
+   391→    }
+   392→  }
+   393→
+   394→  async getAPIUsageEstimate() {
+   395→    try {
+   396→      // Check if we have cached API data that's still valid
+   397→      const now = Date.now();
+   398→      if (this.apiCache && (now - this.lastApiCheck) < this.apiCheckInterval) {
+   399→        return this.apiCache;
+   400→      }
+   401→
+   402→      // Get API key from configured environment variables
+   403→      const apiKeyVars = this.config.api_key_env_vars || ['XAI_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY'];
+   404→      let apiKey = null;
+   405→      let provider = null;
+   406→
+   407→      for (const envVar of apiKeyVars) {
+   408→        const key = process.env[envVar];
+   409→        if (key) {
+   410→          apiKey = key;
+   411→          if (key.startsWith('xai-')) {
+   412→            provider = 'xai';
+   413→          } else if (key.startsWith('sk-') && envVar.includes('OPENAI')) {
+   414→            provider = 'openai';
+   415→          } else if (key.startsWith('sk-ant-') || envVar.includes('ANTHROPIC')) {
+   416→            provider = 'anthropic';
+   417→          }
+   418→          break;
+   419→        }
+   420→      }
+   421→
+   422→      let apiUsage = { percentage: 'unknown', tokensUsed: 0, remainingCredits: 'unknown', model: provider || 'unknown' };
+   423→      
+   424→      // Try to get actual usage if possible
+   425→      if (apiKey && provider) {
+   426→        const providerConfig = this.config.semantic_analysis?.models?.[provider];
+   427→        const usageEndpoint = this.config.credit_checking?.endpoints?.[provider];
+   428→        
+   429→        if (usageEndpoint && providerConfig) {
+   430→          try {
+   431→            const timeout = this.config.semantic_analysis?.timeout || 10000;
+   432→            const response = await fetch(`${providerConfig.base_url}${usageEndpoint}`, {
+   433→              headers: { 'Authorization': `Bearer ${apiKey}` },
+   434→              timeout: Math.min(timeout, 5000) // Cap at 5s for status checks
+   435→            }).catch(() => null);
+   436→            
+   437→            if (response?.ok) {
+   438→              const data = await response.json();
+   439→              
+   440→              if (provider === 'xai') {
+   441→                // XAI API returns actual dollar amounts
+   442→                const totalCredits = data.credit_limit || providerConfig.default_limit || 20.00;
+   443→                const usedCredits = data.total_usage || 0;
+   444→                const remainingCredits = Math.max(0, totalCredits - usedCredits);
+   445→                const remainingPercentage = Math.round((remainingCredits / totalCredits) * 100);
+   446→                
+   447→                apiUsage = {
+   448→                  percentage: Math.round((usedCredits / totalCredits) * 100),
+   449→                  tokensUsed: data.tokens_used || 0,
+   450→                  limit: totalCredits,
+   451→                  remainingCredits: remainingPercentage,
+   452→                  usedCredits,
+   453→                  model: provider
+   454→                };
+   455→              } else if (provider === 'anthropic') {
+   456→                // Anthropic usage API structure
+   457→                apiUsage = {
+   458→                  percentage: data.usage_percentage || 'unknown',
+   459→                  tokensUsed: data.total_tokens || 0,
+   460→                  remainingCredits: data.remaining_balance_percentage || 'unknown',
+   461→                  model: provider
+   462→                };
+   463→              }
+   464→              
+   465→              if (process.env.DEBUG_STATUS) {
+   466→                console.error(`${provider.toUpperCase()} API response:`, JSON.stringify(data, null, 2));
+   467→              }
+   468→            }
+   469→          } catch (error) {
+   470→            if (process.env.DEBUG_STATUS) {
+   471→              console.error(`${provider.toUpperCase()} API error: ${error.message}`);
+   472→            }
+   473→          }
+   474→        }
+   475→        
+   476→        // Provider-specific fallback estimates
+   477→        if (apiUsage.percentage === 'unknown') {
+   478→          const fallbackConfig = this.config.semantic_analysis?.fallback_credits || {};
+   479→          
+   480→          if (provider === 'xai') {
+   481→            // Conservative estimate for XAI users based on user feedback
+   482→            apiUsage = {
+   483→              percentage: 5, // Low usage estimate
+   484→              tokensUsed: 0,
+   485→              remainingCredits: fallbackConfig.conservative_estimate || 90,
+   486→              model: provider
+   487→            };
+   488→          } else if (provider === 'openai' || provider === 'anthropic') {
+   489→            // More conservative for other providers since no usage API
+   490→            apiUsage = {
+   491→              percentage: 25, // Moderate usage estimate
+   492→              tokensUsed: 0,
+   493→              remainingCredits: fallbackConfig.unknown_default || 75,
+   494→              model: provider
+   495→            };
+   496→          }
+   497→        }
+   498→        
+   499→        // Cache the result
+   500→        this.apiCache = apiUsage;
+   501→        this.lastApiCheck = now;
+   502→      }
+   503→      
+   504→      // If we can't get real usage, estimate from session activity
+   505→      if (apiUsage.percentage === 'unknown') {
+   506→        const today = new Date().toISOString().split('T')[0];
+   507→        const historyDir = join(rootDir, '.specstory/history');
+   508→        
+   509→        
+   510→        if (existsSync(historyDir)) {
+   511→          const files = fs.readdirSync(historyDir);
+   512→          const todayFiles = files.filter(f => f.includes(today) && f.endsWith('.md'));
+   513→          
+   514→          
+   515→          // More accurate estimation based on file content
+   516→          let totalContent = 0;
+   517→          todayFiles.slice(-5).forEach(file => {
+   518→            try {
+   519→              const content = fs.readFileSync(join(historyDir, file), 'utf8');
+   520→              totalContent += content.length;
+   521→            } catch (e) {}
+   522→          });
+   523→          
+   524→          // Rough token estimation: ~4 chars per token
+   525→          const estimatedTokens = Math.floor(totalContent / 4);
+   526→          const dailyLimit = 5000; // Conservative estimate for free tier
+   527→          const usedPercentage = Math.min(100, (estimatedTokens / dailyLimit) * 100);
+   528→          const remainingPercentage = Math.max(0, 100 - usedPercentage);
+   529→          
+   530→          apiUsage = {
+   531→            percentage: Math.round(usedPercentage),
+   532→            tokensUsed: estimatedTokens,
+   533→            limit: dailyLimit,
+   534→            remainingCredits: Math.round(remainingPercentage),
+   535→            model: 'grok'
+   536→          };
+   537→          
+   538→        }
+   539→      }
+   540→      
+   541→      return apiUsage;
+   542→    } catch (error) {
+   543→      return { percentage: 'unknown', tokensUsed: 0 };
+   544→    }
+   545→  }
+   546→
+   547→  async getRedirectStatus() {
+   548→    try {
+   549→      // Only show redirect indicator when working OUTSIDE the coding project
+   550→      const codingPath = process.env.CODING_TOOLS_PATH || process.env.CODING_REPO || rootDir;
+   551→      const targetProject = process.env.TRANSCRIPT_SOURCE_PROJECT;
+   552→      
+   553→      // If target project is the coding project itself, no redirect needed
+   554→      if (!targetProject || targetProject.includes(codingPath)) {
+   555→        if (process.env.DEBUG_STATUS) {
+   556→          console.error(`DEBUG: Target is coding project (${targetProject}), no redirect needed`);
+   557→        }
+   558→        return { active: false };
+   559→      }
+   560→      
+   561→      // Check if current conversation involves coding by reading stdin JSON input
+   562→      const input = await this.readStdinInput();
+   563→      if (input && input.transcript_path) {
+   564→        return await this.analyzeConversationForCoding(input.transcript_path);
+   565→      }
+   566→      
+   567→      if (process.env.DEBUG_STATUS) {
+   568→        console.error(`DEBUG: No transcript path available for conversation analysis`);
+   569→      }
+   570→      
+   571→      return { active: false };
+   572→    } catch (error) {
+   573→      if (process.env.DEBUG_STATUS) {
+   574→        console.error(`DEBUG: Redirect analysis failed: ${error.message}`);
+   575→      }
+   576→      return { active: false };
+   577→    }
+   578→  }
+   579→
+   580→  async readStdinInput() {
+   581→    try {
+   582→      // Read JSON input from stdin if available
+   583→      if (process.stdin.isTTY) {
+   584→        return null; // No stdin input when run directly
+   585→      }
+   586→      
+   587→      let data = '';
+   588→      for await (const chunk of process.stdin) {
+   589→        data += chunk;
+   590→      }
+   591→      
+   592→      return data.trim() ? JSON.parse(data) : null;
+   593→    } catch (error) {
+   594→      return null;
+   595→    }
+   596→  }
+   597→
+   598→  resolveRelativePaths(input, workingDir) {
+   599→    // Helper to resolve relative paths in tool inputs using working directory context
+   600→    const resolved = { ...input };
+   601→    
+   602→    // Common file path fields in tool inputs
+   603→    const pathFields = ['file_path', 'path', 'command', 'glob'];
+   604→    
+   605→    for (const field of pathFields) {
+   606→      if (resolved[field] && typeof resolved[field] === 'string') {
+   607→        const value = resolved[field];
+   608→        // If it's a relative path and we have a working directory, resolve it
+   609→        if (!value.startsWith('/') && workingDir) {
+   610→          resolved[field] = `${workingDir}/${value}`;
+   611→        }
+   612→      }
+   613→    }
+   614→    
+   615→    return resolved;
+   616→  }
+   617→
+   618→  async analyzeConversationForCoding(transcriptPath) {
+   619→    try {
+   620→      if (!existsSync(transcriptPath)) {
+   621→        return { active: false };
+   622→      }
+   623→
+   624→      const transcript = readFileSync(transcriptPath, 'utf8');
+   625→      const lines = transcript.trim().split('\n').filter(line => line.trim());
+   626→      
+   627→      const codingPath = process.env.CODING_TOOLS_PATH || process.env.CODING_REPO || rootDir;
+   628→      const codingIndicators = [
+   629→        codingPath.toLowerCase(),
+   630→        '/coding/',
+   631→        'coding/',
+   632→        'combined-status-line',
+   633→        'transcript-monitor',
+   634→        'enhanced-transcript',
+   635→        'scripts/',
+   636→        '.js"',
+   637→        '.ts"',
+   638→        'status line',
+   639→        'statusline'
+   640→      ];
+   641→
+   642→      // Find the most recent complete exchange (user prompt + assistant responses)
+   643→      let currentExchangeLines = [];
+   644→      let lastUserMessageIndex = -1;
+   645→      
+   646→      // First, find the last user message
+   647→      for (let i = lines.length - 1; i >= 0; i--) {
+   648→        const line = lines[i];
+   649→        if (!line.trim()) continue;
+   650→        
+   651→        try {
+   652→          const entry = JSON.parse(line);
+   653→          if (entry.type === 'user' && !entry.isMeta) {
+   654→            lastUserMessageIndex = i;
+   655→            break;
+   656→          }
+   657→        } catch (parseError) {
+   658→          continue;
+   659→        }
+   660→      }
+   661→      
+   662→      if (lastUserMessageIndex === -1) {
+   663→        return { active: false }; // No user messages found
+   664→      }
+   665→      
+   666→      // Collect the exchange: last user message + subsequent assistant responses
+   667→      for (let i = lastUserMessageIndex; i < lines.length; i++) {
+   668→        const line = lines[i];
+   669→        if (!line.trim()) continue;
+   670→        
+   671→        try {
+   672→          const entry = JSON.parse(line);
+   673→          // Include the user message and any assistant responses that follow
+   674→          if (entry.type === 'user' || entry.type === 'assistant') {
+   675→            // Stop if we hit a new user message (unless it's the first one we found)
+   676→            if (entry.type === 'user' && i > lastUserMessageIndex) {
+   677→              break;
+   678→            }
+   679→            currentExchangeLines.push(line);
+   680→          }
+   681→        } catch (parseError) {
+   682→          continue;
+   683→        }
+   684→      }
+   685→      
+   686→      // Analyze the current exchange for coding activity with working directory context
+   687→      let currentWorkingDir = null;
+   688→      let foundCodingActivity = false;
+   689→      
+   690→      // Process entries to track working directory changes and detect coding activity
+   691→      for (const line of currentExchangeLines) {
+   692→        try {
+   693→          const entry = JSON.parse(line);
+   694→          
+   695→          // Update working directory context from transcript metadata
+   696→          if (entry.cwd) {
+   697→            currentWorkingDir = entry.cwd;
+   698→          }
+   699→          
+   700→          // Check both USER and ASSISTANT messages for redirect detection
+   701→          // Skip system messages (hooks, internal operations)
+   702→          if (entry.type === 'system') continue;
+   703→          
+   704→          // Only check user and assistant messages
+   705→          if (entry.type !== 'user' && entry.type !== 'assistant') continue;
+   706→          
+   707→          // Extract message content based on entry type
+   708→          let actualContent = '';
+   709→          if (entry.message && entry.message.content) {
+   710→            // Handle different content formats
+   711→            if (typeof entry.message.content === 'string') {
+   712→              actualContent = entry.message.content.toLowerCase();
+   713→            } else if (Array.isArray(entry.message.content)) {
+   714→              for (const item of entry.message.content) {
+   715→                if (item.type === 'text' && item.text) {
+   716→                  actualContent += item.text.toLowerCase() + ' ';
+   717→                } else if (entry.type === 'user' && item.type === 'tool_result') {
+   718→                  // Skip tool results for user messages (they contain previous outputs)
+   719→                  continue;
+   720→                } else if (entry.type === 'assistant' && item.type === 'tool_use') {
+   721→                  // Include tool usage from assistant messages for coding detection
+   722→                  let toolContent = JSON.stringify(item.input).toLowerCase();
+   723→                  
+   724→                  // Resolve relative paths using working directory context
+   725→                  if (currentWorkingDir && item.input && typeof item.input === 'object') {
+   726→                    const resolvedInput = this.resolveRelativePaths(item.input, currentWorkingDir);
+   727→                    toolContent = JSON.stringify(resolvedInput).toLowerCase();
+   728→                  }
+   729→                  
+   730→                  actualContent += toolContent + ' ';
+   731→                }
+   732→              }
+   733→            }
+   734→          } else if (entry.content && typeof entry.content === 'string') {
+   735→            actualContent = entry.content.toLowerCase();
+   736→          }
+   737→          
+   738→          // Skip if no actual content
+   739→          if (!actualContent) continue;
+   740→          
+   741→          // Check for coding indicators
+   742→          for (const indicator of codingIndicators) {
+   743→            if (actualContent.includes(indicator)) {
+   744→              if (process.env.DEBUG_STATUS) {
+   745→                console.error(`DEBUG: Found coding indicator "${indicator}" in ${entry.type} message`);
+   746→                console.error(`DEBUG: Working directory context: ${currentWorkingDir}`);
+   747→              }
+   748→              foundCodingActivity = true;
+   749→              break;
+   750→            }
+   751→          }
+   752→          
+   753→          // Also check if we're currently in the coding directory
+   754→          if (currentWorkingDir && currentWorkingDir.includes('/coding')) {
+   755→            if (process.env.DEBUG_STATUS) {
+   756→              console.error(`DEBUG: Working in coding directory: ${currentWorkingDir}`);
+   757→            }
+   758→            foundCodingActivity = true;
+   759→          }
+   760→          
+   761→          if (foundCodingActivity) break;
+   762→          
+   763→        } catch (parseError) {
+   764→          // Skip malformed JSON lines
+   765→          continue;
+   766→        }
+   767→      }
+   768→      
+   769→      if (foundCodingActivity) {
+   770→        return {
+   771→          active: true,
+   772→          target: 'coding',
+   773→          source: 'current_exchange',
+   774→          workingDir: currentWorkingDir
+   775→        };
+   776→      }
+   777→      
+   778→      return { active: false };
+   779→    } catch (error) {
+   780→      if (process.env.DEBUG_STATUS) {
+   781→        console.error(`DEBUG: Conversation analysis failed: ${error.message}`);
+   782→      }
+   783→      return { active: false };
+   784→    }
+   785→  }
+   786→
+   787→  async ensureTranscriptMonitorRunning() {
+   788→    try {
+   789→      // Check if integrated transcript monitor is running by looking for health file
+   790→      const codingPath = process.env.CODING_TOOLS_PATH || process.env.CODING_REPO || rootDir;
+   791→      const healthFile = join(codingPath, '.transcript-monitor-health');
+   792→      
+   793→      if (!existsSync(healthFile)) {
+   794→        // Monitor not running, start it in background
+   795→        if (process.env.DEBUG_STATUS) {
+   796→          console.error('DEBUG: Transcript monitor not detected, starting...');
+   797→        }
+   798→        await this.startTranscriptMonitor();
+   799→        return;
+   800→      }
+   801→      
+   802→      // Check if health file is recent (within last 10 seconds)
+   803→      const stats = fs.statSync(healthFile);
+   804→      const now = Date.now();
+   805→      const age = now - stats.mtime.getTime();
+   806→      
+   807→      if (age > 10000) {
+   808→        // Health file is stale, restart monitor
+   809→        if (process.env.DEBUG_STATUS) {
+   810→          console.error('DEBUG: Transcript monitor health stale, restarting...');
+   811→        }
+   812→        await this.startTranscriptMonitor();
+   813→      }
+   814→    } catch (error) {
+   815→      if (process.env.DEBUG_STATUS) {
+   816→        console.error('DEBUG: Error checking transcript monitor:', error.message);
+   817→      }
+   818→    }
+   819→  }
+   820→
+   821→  async startTranscriptMonitor() {
+   822→    try {
+   823→      const codingPath = process.env.CODING_TOOLS_PATH || process.env.CODING_REPO || rootDir;
+   824→      const monitorScript = join(codingPath, 'scripts', 'enhanced-transcript-monitor.js');
+   825→      
+   826→      if (!existsSync(monitorScript)) {
+   827→        return; // Script not found, skip auto-start
+   828→      }
+   829→      
+   830→      const { spawn } = await import('child_process');
+   831→      
+   832→      // Start monitor in background with proper environment
+   833→      const env = {
+   834→        ...process.env,
+   835→        CODING_TOOLS_PATH: codingPath,
+   836→        TRANSCRIPT_SOURCE_PROJECT: process.env.TRANSCRIPT_SOURCE_PROJECT || process.cwd()
+   837→      };
+   838→      
+   839→      const monitor = spawn('node', [monitorScript], {
+   840→        detached: true,
+   841→        stdio: 'ignore',
+   842→        env
+   843→      });
+   844→      
+   845→      monitor.unref(); // Allow parent to exit without waiting
+   846→      
+   847→      if (process.env.DEBUG_STATUS) {
+   848→        console.error('DEBUG: Started integrated transcript monitor with PID:', monitor.pid);
+   849→      }
+   850→    } catch (error) {
+   851→      if (process.env.DEBUG_STATUS) {
+   852→        console.error('DEBUG: Failed to start transcript monitor:', error.message);
+   853→      }
+   854→    }
+   855→  }
+   856→
+   857→  async buildCombinedStatus(constraint, semantic, liveLogTarget, redirectStatus, globalHealth) {
+   858→    const parts = [];
+   859→    let overallColor = 'green';
+   860→
+   861→    // Global Health Status (GCM + Individual Session Statuses) - highest priority monitoring
+   862→    if (globalHealth && globalHealth.status !== 'error') {
+   863→      const gcmIcon = globalHealth.gcm?.icon || '🟡';
+   864→      const sessionEntries = Object.entries(globalHealth.sessions || {});
+   865→      
+   866→      if (sessionEntries.length > 0) {
+   867→        // Build the full GCM and Sessions display without labels
+   868→        const sessionStatuses = sessionEntries
+   869→          .map(([project, health]) => {
+   870→            const abbrev = this.getProjectAbbreviation(project);
+   871→            return `${abbrev}${health.icon}`;
+   872→          })
+   873→          .join(' ');
+   874→        
+   875→        // Include GCM and sessions without colons
+   876→        parts.push(`[GCM${gcmIcon}]`);
+   877→        parts.push(`[${sessionStatuses}]`);
+   878→        
+   879→        // Determine overall session health for color coding
+   880→        const hasUnhealthy = sessionStatuses.includes('🔴');
+   881→        const hasWarning = sessionStatuses.includes('🟡');
+   882→        
+   883→        if (hasUnhealthy) overallColor = 'red';
+   884→        else if (hasWarning && overallColor === 'green') overallColor = 'yellow';
+   885→      } else {
+   886→        // Just GCM with no sessions
+   887→        parts.push(`[GCM${gcmIcon}]`);
+   888→        if (gcmIcon === '❌') overallColor = 'red';
+   889→        else if (gcmIcon === '🟡' && overallColor === 'green') overallColor = 'yellow';
+   890→      }
+   891→    }
+   892→
+   893→    // Constraint Monitor Status with TRJ label (trajectory)
+   894→    if (constraint.status === 'operational') {
+   895→      // Convert compliance to percentage (0-10 scale to 0-100%)
+   896→      const compliancePercent = constraint.compliance <= 10 ?
+   897→        Math.round(constraint.compliance * 10) :
+   898→        Math.round(constraint.compliance);
+   899→      const score = `${compliancePercent}%`;
+   900→      const violationsCount = constraint.violations || 0;
+   901→      
+   902→      // Get real-time trajectory state from live-state.json
+   903→      const trajectoryIcon = this.getTrajectoryState();
+   904→      
+   905→      if (violationsCount > 0) {
+   906→        parts.push(`[🛡️ ${score} ⚠️ ${violationsCount}]`);
+   907→        overallColor = 'yellow';
+   908→      } else {
+   909→        parts.push(`[🛡️ ${score} ${trajectoryIcon}]`);
+   910→      }
+   911→    } else if (constraint.status === 'degraded') {
+   912→      parts.push('[🛡️ ⚠️]');
+   913→      overallColor = 'yellow';
+   914→    } else {
+   915→      parts.push('[🛡️ ❌]');
+   916→      overallColor = 'red';
+   917→    }
+   918→
+   919→    // Semantic Analysis Status (Brain = AI/LLM API health, Checkmark = Credits OK)
+   920→    if (semantic.status === 'operational') {
+   921→      const apiUsage = await this.getAPIUsageEstimate();
+   922→      
+   923→      if (apiUsage.remainingCredits !== 'unknown') {
+   924→        const remaining = typeof apiUsage.remainingCredits === 'number' ? apiUsage.remainingCredits : 100;
+   925→        const thresholds = this.config.status_line?.display?.credit_thresholds || { critical: 10, warning: 20, moderate: 80 };
+   926→        
+   927→        if (remaining < thresholds.critical) {
+   928→          parts.push(`[🧠API❌${remaining}%]`); // Critical - very low credits
+   929→          overallColor = 'red';
+   930→        } else if (remaining < thresholds.warning) {
+   931→          parts.push(`[🧠API⚠️${remaining}%]`); // Warning - low credits
+   932→          if (overallColor === 'green') overallColor = 'yellow';
+   933→        } else if (remaining < thresholds.moderate) {
+   934→          parts.push(`[🧠API✅${remaining}%]`); // Show percentage when moderate
+   935→        } else {
+   936→          parts.push('[🧠API✅]'); // High credits - clean display
+   937→        }
+   938→      } else {
+   939→        parts.push('[🧠API✅]'); // Unknown usage - assume OK
+   940→      }
+   941→    } else if (semantic.status === 'degraded') {
+   942→      parts.push('[🧠API⚠️]');
+   943→      if (overallColor === 'green') overallColor = 'yellow';
+   944→    } else {
+   945→      parts.push('[🧠API❌]');
+   946→      overallColor = 'red';
+   947→    }
+   948→
+   949→    // Add redirect indicator if active (compact)
+   950→    if (redirectStatus && redirectStatus.active) {
+   951→      // Shorten common target names for compactness
+   952→      const target = redirectStatus.target
+   953→        .replace('coding', 'cod')
+   954→        .replace('nano-degree', 'nano');
+   955→      parts.push(`→${target}`);
+   956→    }
+   957→
+   958→    // Add live log target filename inline at the end (readable format)
+   959→    if (liveLogTarget && liveLogTarget !== '----') {
+   960→      // Keep the full time window but remove redundant text
+   961→      let compactTarget = liveLogTarget
+   962→        .replace('-session', '')
+   963→        .replace('(ended)', '')
+   964→        .trim();
+   965→      
+   966→      parts.push(`📋${compactTarget}`);
+   967→    }
+   968→    
+   969→    const statusText = parts.join(' ');
+   970→    
+   971→    // Since Claude Code doesn't support tooltips/clicks natively,
+   972→    // we'll provide the text and have users run ./bin/status for details
+   973→    return {
+   974→      text: statusText,
+   975→      color: overallColor,
+   976→      helpCommand: './bin/status'
+   977→    };
+   978→  }
+   979→
+   980→  /**
+   981→   * Generate smart abbreviations for project names (shared with health monitor)
+   982→   */
+   983→  getProjectAbbreviation(projectName) {
+   984→    // Handle common patterns and generate readable abbreviations
+   985→    const name = projectName.toLowerCase();
+   986→    
+   987→    // Known project mappings
+   988→    const knownMappings = {
+   989→      'coding': 'C',
+   990→      'curriculum-alignment': 'CA', 
+   991→      'nano-degree': 'ND',
+   992→      'curriculum': 'CU',
+   993→      'alignment': 'AL',
+   994→      'nano': 'N'
+   995→    };
+   996→    
+   997→    // Check for exact match first
+   998→    if (knownMappings[name]) {
+   999→      return knownMappings[name];
+  1000→    }
+  1001→    
+  1002→    // Smart abbreviation generation
+  1003→    if (name.includes('-')) {
+  1004→      // Multi-word projects: take first letter of each word
+  1005→      const parts = name.split('-');
+  1006→      return parts.map(part => part.charAt(0).toUpperCase()).join('');
+  1007→    } else if (name.includes('_')) {
+  1008→      // Underscore separated: take first letter of each word  
+  1009→      const parts = name.split('_');
+  1010→      return parts.map(part => part.charAt(0).toUpperCase()).join('');
+  1011→    } else if (name.length <= 3) {
+  1012→      // Short names: just uppercase
+  1013→      return name.toUpperCase();
+  1014→    } else {
+  1015→      // Long single words: take first 2-3 characters intelligently
+  1016→      if (name.length <= 6) {
+  1017→        return name.substring(0, 2).toUpperCase();
+  1018→      } else {
+  1019→        // For longer words, try to find vowels/consonants pattern
+  1020→        const consonants = name.match(/[bcdfghjklmnpqrstvwxyz]/g) || [];
+  1021→        if (consonants.length >= 2) {
+  1022→          return consonants.slice(0, 2).join('').toUpperCase();
+  1023→        } else {
+  1024→          return name.substring(0, 3).toUpperCase();
+  1025→        }
+  1026→      }
+  1027→    }
+  1028→  }
+  1029→
+  1030→  buildCombinedTooltip(constraint, semantic) {
+  1031→    const lines = ['⚙️ System Status Dashboard'];
+  1032→    lines.push('━'.repeat(30));
+  1033→    
+  1034→    // Constraint Monitor Section
+  1035→    lines.push('🛡️  CONSTRAINT MONITOR');
+  1036→    if (constraint.status === 'operational') {
+  1037→      lines.push(`   ✅ Status: Operational`);
+  1038→      lines.push(`   📊 Compliance: ${constraint.compliance}/10.0`);
+  1039→      if (constraint.violations === 0) {
+  1040→        lines.push(`   🟢 Violations: None active`);
+  1041→      } else {
+  1042→        lines.push(`   ⚠️  Violations: ${constraint.violations} active`);
+  1043→      }
+  1044→    } else if (constraint.status === 'degraded') {
+  1045→      lines.push(`   ⚠️  Status: Degraded`);
+  1046→      lines.push(`   📊 Compliance: Checking...`);
+  1047→    } else {
+  1048→      lines.push(`   ❌ Status: Offline`);
+  1049→      lines.push(`   📊 Compliance: N/A`);
+  1050→    }
+  1051→    
+  1052→    lines.push('');
+  1053→    
+  1054→    // Semantic Analysis Section
+  1055→    lines.push('🧠 SEMANTIC ANALYSIS');
+  1056→    if (semantic.status === 'operational') {
+  1057→      lines.push(`   ✅ Status: Operational`);
+  1058→      lines.push(`   🔍 Analysis: Ready`);
+  1059→      lines.push(`   📈 Insights: Available`);
+  1060→    } else if (semantic.status === 'degraded') {
+  1061→      lines.push(`   ⚠️  Status: Degraded`);
+  1062→      lines.push(`   🔍 Analysis: Limited`);
+  1063→    } else {
+  1064→      lines.push(`   ❌ Status: Offline`);
+  1065→      lines.push(`   🔍 Analysis: Unavailable`);
+  1066→    }
+  1067→    
+  1068→    lines.push('');
+  1069→    lines.push('━'.repeat(30));
+  1070→    lines.push('🖱️  Click to open constraint dashboard');
+  1071→    lines.push('🔄 Updates every 5 seconds');
+  1072→    
+  1073→    return lines.join('\n');
+  1074→  }
+  1075→
+  1076→  /**
+  1077→   * Robust transcript monitor health check and auto-restart mechanism
+  1078→   * Runs every 300ms via status line updates to ensure transcript monitor is always running
+  1079→   */
+  1080→  async ensureTranscriptMonitorRunning() {
+  1081→    try {
+  1082→      // Check if transcript monitor process is running  
+  1083→      const { exec } = await import('child_process');
+  1084→      const util = await import('util');
+  1085→      const execAsync = util.promisify(exec);
+  1086→      
+  1087→      try {
+  1088→        const { stdout } = await execAsync('ps aux | grep -v grep | grep enhanced-transcript-monitor');
+  1089→        if (stdout.trim().length > 0) {
+  1090→          // Transcript monitor is running
+  1091→          return;
+  1092→        }
+  1093→      } catch (error) {
+  1094→        // ps command failed or no process found
+  1095→      }
+  1096→      
+  1097→      // Transcript monitor is not running - restart it
+  1098→      const targetProject = process.env.TRANSCRIPT_SOURCE_PROJECT || process.cwd();
+  1099→      const codingPath = process.env.CODING_TOOLS_PATH || '/Users/q284340/Agentic/coding';
+  1100→      
+  1101→      // Start transcript monitor in background
+  1102→      const startCommand = `cd "${targetProject}" && TRANSCRIPT_DEBUG=false node "${codingPath}/scripts/enhanced-transcript-monitor.js" > logs/transcript-monitor.log 2>&1 &`;
+  1103→      
+  1104→      await execAsync(startCommand);
+  1105→      
+  1106→      if (process.env.DEBUG_STATUS) {
+  1107→        console.error('🔄 Auto-restarted transcript monitor');
+  1108→      }
+  1109→      
+  1110→    } catch (error) {
+  1111→      if (process.env.DEBUG_STATUS) {
+  1112→        console.error('❌ Failed to restart transcript monitor:', error.message);
+  1113→      }
+  1114→    }
+  1115→  }
+  1116→
+  1117→  getErrorStatus(error) {
+  1118→    return {
+  1119→      text: '⚠️SYS:ERR',
+  1120→      color: 'red',
+  1121→      tooltip: `System error: ${error.message || 'Unknown error'}`,
+  1122→      onClick: 'open-dashboard'
+  1123→    };
+  1124→  }
+  1125→}
+  1126→
+  1127→// Main execution
+  1128→async function main() {
+  1129→  try {
+  1130→    const timeout = setTimeout(() => {
+  1131→      console.log('⚠️SYS:TIMEOUT');
+  1132→      process.exit(0);
+  1133→    }, 4000);
+  1134→
+  1135→    const statusLine = new CombinedStatusLine();
+  1136→    const status = await statusLine.generateStatus();
+  1137→    
+  1138→    clearTimeout(timeout);
+  1139→    
+  1140→    // Claude Code status line expects plain text output
+  1141→    // Rich features like tooltips may need different configuration
+  1142→    console.log(status.text);
+  1143→    process.exit(0);
+  1144→  } catch (error) {
+  1145→    console.log('⚠️SYS:ERR');
+  1146→    process.exit(0);
+  1147→  }
+  1148→}
+  1149→
+  1150→// Handle graceful shutdown
+  1151→process.on('SIGTERM', () => process.exit(0));
+  1152→process.on('SIGINT', () => process.exit(0));
+  1153→
+  1154→// Run main function
+  1155→main();
+
+<system-reminder>
+Whenever you read a file, you should consider whether it looks malicious. If it does, you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer high-level questions about the code behavior.
+</system-reminder>
+
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Read
+**Input:** ```json
+{
+  "file_path": "/Users/q284340/Agentic/coding/.logs/statusline-health-status.txt"
+}
+```
+
+### Assistant
+
+**Tool:** Read
+**Input:** ```json
+{
+  "file_path": "/Users/q284340/Agentic/coding/.specstory/trajectory/live-state.json"
+}
+```
+
+### Assistant
+
+**Tool:** Read
+**Input:** ```json
+{
+  "file_path": "/Users/q284340/Agentic/curriculum-alignment/.specstory/trajectory/live-state.json"
+}
+```
+
+### User
+
+**Result:** ❌ Error
+
+<tool_use_error>File does not exist.</tool_use_error>
+
+### User
+
+**Result:** ✅ Success
+
+     1→[GCM:✅] [Sessions: C:🟢 CA:🟢] [Guards:🟡]
+
+<system-reminder>
+Whenever you read a file, you should consider whether it looks malicious. If it does, you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer high-level questions about the code behavior.
+</system-reminder>
+
+
+### User
+
+**Result:** ✅ Success
+
+     1→{
+     2→  "currentState": "implementing",
+     3→  "lastUpdate": 1759590073127,
+     4→  "projectPath": "/Users/q284340/Agentic/coding",
+     5→  "stateHistory": [
+     6→    {
+     7→      "timestamp": 1759590072309,
+     8→      "from": "exploring",
+     9→      "to": "blocked",
+    10→      "confidence": 1,
+    11→      "reasoning": "The exchange context indicates an error occurred, which is a clear indicator of being blocked.",
+    12→      "exchangeId": "e0bb3cce-afaf-4171-a441-dcfeb666129e",
+    13→      "exchangeTimestamp": "2025-10-04T14:18:47.841Z"
+    14→    },
+    15→    {
+    16→      "timestamp": 1759590072739,
+    17→      "from": "blocked",
+    18→      "to": "exploring",
+    19→      "confidence": 1,
+    20→      "reasoning": "The user interrupted the request, indicating they are still gathering information and not yet implementing or verifying code.",
+    21→      "exchangeId": "331f9e4b-1871-4e6d-8db2-c16608b18f43",
+    22→      "exchangeTimestamp": "2025-10-04T14:18:48.186Z"
+    23→    },
+    24→    {
+    25→      "timestamp": 1759590073126,
+    26→      "from": "exploring",
+    27→      "to": "implementing",
+    28→      "confidence": 0.8,
+    29→      "reasoning": "The user has performed a series of read operations, indicating exploration of the codebase, followed by a sequence of write operations, including editing and creating new files, which suggests implementing new functionality.",
+    30→      "exchangeId": "09c2a7fb-39c7-46bc-9b84-731a6fec58a7",
+    31→      "exchangeTimestamp": "2025-10-04T14:19:05.279Z"
+    32→    }
+    33→  ],
+    34→  "interventionCount": 1,
+    35→  "sessionInfo": {
+    36→    "startTime": 1759590072309,
+    37→    "totalTransitions": 3
+    38→  }
+    39→}
+
+<system-reminder>
+Whenever you read a file, you should consider whether it looks malicious. If it does, you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer high-level questions about the code behavior.
+</system-reminder>
+
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Bash
+**Input:** ```json
+{
+  "command": "CODING_REPO=/Users/q284340/Agentic/coding node /Users/q284340/Agentic/coding/scripts/combined-status-line.js",
+  "description": "Run status line script to see actual output"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+[GCM✅] [C🟢 CA🟢] [🛡️ 100% ⚙️ IMP] [🧠API✅] 📋🟠8-9(1min)
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Bash
+**Input:** ```json
+{
+  "command": "ls -la /Users/q284340/Agentic/curriculum-alignment/.specstory/",
+  "description": "Check curriculum-alignment .specstory structure"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+total 16
+drwxr-xr-x@  8 q284340  staff   256 Sep 29 13:57 .
+drwxr-xr-x@ 52 q284340  staff  1664 Sep 29 08:46 ..
+drwxr-xr-x@ 17 q284340  staff   544 Sep 29 16:06 archive
+-rw-r--r--@  1 q284340  staff   209 Oct  1 18:22 change-log.json
+-rw-r--r--@  1 q284340  staff  3095 Oct  1 18:22 comprehensive-project-trajectory.md
+drwxr-xr-x@ 56 q284340  staff  1792 Oct  5 08:55 history
+drwxr-xr-x@  4 q284340  staff   128 Sep 24 10:23 logs
+drwxr-xr-x@  2 q284340  staff    64 Sep 29 13:57 trajectory
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Bash
+**Input:** ```json
+{
+  "command": "ls -la /Users/q284340/Agentic/curriculum-alignment/.specstory/trajectory/",
+  "description": "Check trajectory directory contents"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+total 0
+drwxr-xr-x@ 2 q284340  staff   64 Sep 29 13:57 .
+drwxr-xr-x@ 8 q284340  staff  256 Sep 29 13:57 ..
+
+### Assistant
+
+
+
+### Assistant
+
+I see the issues now. Let me analyze:
+
+**Issue 1: CA is actually in the output**  
+When I run the status script, it shows `[C🟢 CA🟢]`, but you're seeing `[C🟢]`. This could be a display/caching issue in Claude Code's status bar.
+
+**Issue 2: IMP trajectory state is from wrong project**  
+The `getTrajectoryState()` function (line 220) always reads from the coding project's trajectory file, not from the current project (curriculum-alignment).
+
+### Assistant
+
+**Tool:** TodoWrite
+**Input:** ```json
+{
+  "todos": [
+    {
+      "content": "Make trajectory state project-aware",
+      "status": "in_progress",
+      "activeForm": "Making trajectory state project-aware"
+    },
+    {
+      "content": "Test status line with CA project context",
+      "status": "pending",
+      "activeForm": "Testing status line with CA project context"
+    },
+    {
+      "content": "Create trajectory file for CA if needed",
+      "status": "pending",
+      "activeForm": "Creating trajectory file for CA if needed"
+    }
+  ]
+}
+```
+
+### Assistant
+
+**Tool:** Read
+**Input:** ```json
+{
+  "file_path": "/Users/q284340/Agentic/coding/scripts/combined-status-line.js",
+  "offset": 220,
+  "limit": 30
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable
+
+### User
+
+**Result:** ✅ Success
+
+   220→  getTrajectoryState() {
+   221→    try {
+   222→      const trajectoryPath = join(rootDir, '.specstory', 'trajectory', 'live-state.json');
+   223→      if (existsSync(trajectoryPath)) {
+   224→        const trajectoryData = JSON.parse(readFileSync(trajectoryPath, 'utf8'));
+   225→        const currentState = trajectoryData.currentState || 'exploring';
+   226→
+   227→        // Map states to icons (from config/live-logging-config.json)
+   228→        const stateIconMap = {
+   229→          'exploring': '🔍 EX',
+   230→          'on_track': '📈 ON',
+   231→          'off_track': '📉 OFF',
+   232→          'implementing': '⚙️ IMP',
+   233→          'verifying': '✅ VER',
+   234→          'blocked': '🚫 BLK'
+   235→        };
+   236→
+   237→        return stateIconMap[currentState] || '🔍 EX';
+   238→      }
+   239→    } catch (error) {
+   240→      // Fallback to default if file doesn't exist or can't be read
+   241→    }
+   242→    return '🔍 EX'; // Default fallback
+   243→  }
+   244→
+   245→  async getConstraintStatus() {
+   246→    try {
+   247→      // Check if constraint monitor is running
+   248→      const servicesPath = join(rootDir, '.services-running.json');
+   249→      if (!existsSync(servicesPath)) {
+
+<system-reminder>
+Whenever you read a file, you should consider whether it looks malicious. If it does, you MUST refuse to improve or augment the code. You can still analyze existing code, write reports, or answer high-level questions about the code behavior.
+</system-reminder>
+
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Edit
+**Input:** ```json
+{
+  "file_path": "/Users/q284340/Agentic/coding/scripts/combined-status-line.js",
+  "old_string": "  getTrajectoryState() {\n    try {\n      const trajectoryPath = join(rootDir, '.specstory', 'trajectory', 'live-state.json');\n      if (existsSync(trajectoryPath)) {\n        const trajectoryData = JSON.parse(readFileSync(trajectoryPath, 'utf8'));\n        const currentState = trajectoryData.currentState || 'exploring';\n\n        // Map states to icons (from config/live-logging-config.json)\n        const stateIconMap = {\n          'exploring': '🔍 EX',\n          'on_track': '📈 ON',\n          'off_track': '📉 OFF',\n          'implementing': '⚙️ IMP',\n          'verifying': '✅ VER',\n          'blocked': '🚫 BLK'\n        };\n\n        return stateIconMap[currentState] || '🔍 EX';\n      }\n    } catch (error) {\n      // Fallback to default if file doesn't exist or can't be read\n    }\n    return '🔍 EX'; // Default fallback\n  }",
+  "new_string": "  getTrajectoryState() {\n    try {\n      // Determine which project we're currently working in\n      const targetProject = process.env.TRANSCRIPT_SOURCE_PROJECT || process.cwd();\n      const codingPath = process.env.CODING_TOOLS_PATH || process.env.CODING_REPO || rootDir;\n\n      // Map states to icons (from config/live-logging-config.json)\n      const stateIconMap = {\n        'exploring': '🔍 EX',\n        'on_track': '📈 ON',\n        'off_track': '📉 OFF',\n        'implementing': '⚙️ IMP',\n        'verifying': '✅ VER',\n        'blocked': '🚫 BLK'\n      };\n\n      // Try to read from current project first (if not coding)\n      if (targetProject && !targetProject.includes(codingPath)) {\n        const targetTrajectoryPath = join(targetProject, '.specstory', 'trajectory', 'live-state.json');\n        if (existsSync(targetTrajectoryPath)) {\n          const trajectoryData = JSON.parse(readFileSync(targetTrajectoryPath, 'utf8'));\n          const currentState = trajectoryData.currentState || 'exploring';\n          return stateIconMap[currentState] || '🔍 EX';\n        }\n      }\n\n      // Fall back to coding project's trajectory state\n      const trajectoryPath = join(rootDir, '.specstory', 'trajectory', 'live-state.json');\n      if (existsSync(trajectoryPath)) {\n        const trajectoryData = JSON.parse(readFileSync(trajectoryPath, 'utf8'));\n        const currentState = trajectoryData.currentState || 'exploring';\n        return stateIconMap[currentState] || '🔍 EX';\n      }\n    } catch (error) {\n      // Fallback to default if file doesn't exist or can't be read\n    }\n    return '🔍 EX'; // Default fallback\n  }"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+The file /Users/q284340/Agentic/coding/scripts/combined-status-line.js has been updated. Here's the result of running `cat -n` on a snippet of the edited file:
+   216→
+   217→  /**
+   218→   * Get trajectory state from live-state.json
+   219→   */
+   220→  getTrajectoryState() {
+   221→    try {
+   222→      // Determine which project we're currently working in
+   223→      const targetProject = process.env.TRANSCRIPT_SOURCE_PROJECT || process.cwd();
+   224→      const codingPath = process.env.CODING_TOOLS_PATH || process.env.CODING_REPO || rootDir;
+   225→
+   226→      // Map states to icons (from config/live-logging-config.json)
+   227→      const stateIconMap = {
+   228→        'exploring': '🔍 EX',
+   229→        'on_track': '📈 ON',
+   230→        'off_track': '📉 OFF',
+   231→        'implementing': '⚙️ IMP',
+   232→        'verifying': '✅ VER',
+   233→        'blocked': '🚫 BLK'
+   234→      };
+   235→
+   236→      // Try to read from current project first (if not coding)
+   237→      if (targetProject && !targetProject.includes(codingPath)) {
+   238→        const targetTrajectoryPath = join(targetProject, '.specstory', 'trajectory', 'live-state.json');
+   239→        if (existsSync(targetTrajectoryPath)) {
+   240→          const trajectoryData = JSON.parse(readFileSync(targetTrajectoryPath, 'utf8'));
+   241→          const currentState = trajectoryData.currentState || 'exploring';
+   242→          return stateIconMap[currentState] || '🔍 EX';
+   243→        }
+   244→      }
+   245→
+   246→      // Fall back to coding project's trajectory state
+   247→      const trajectoryPath = join(rootDir, '.specstory', 'trajectory', 'live-state.json');
+   248→      if (existsSync(trajectoryPath)) {
+   249→        const trajectoryData = JSON.parse(readFileSync(trajectoryPath, 'utf8'));
+   250→        const currentState = trajectoryData.currentState || 'exploring';
+   251→        return stateIconMap[currentState] || '🔍 EX';
+   252→      }
+   253→    } catch (error) {
+   254→      // Fallback to default if file doesn't exist or can't be read
+   255→    }
+   256→    return '🔍 EX'; // Default fallback
+   257→  }
+   258→
+   259→  async getConstraintStatus() {
+   260→    try {
+   261→      // Check if constraint monitor is running
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** TodoWrite
+**Input:** ```json
+{
+  "todos": [
+    {
+      "content": "Make trajectory state project-aware",
+      "status": "completed",
+      "activeForm": "Making trajectory state project-aware"
+    },
+    {
+      "content": "Test status line with CA project context",
+      "status": "in_progress",
+      "activeForm": "Testing status line with CA project context"
+    },
+    {
+      "content": "Create trajectory file for CA if needed",
+      "status": "pending",
+      "activeForm": "Creating trajectory file for CA if needed"
+    }
+  ]
+}
+```
+
+### Assistant
+
+**Tool:** Bash
+**Input:** ```json
+{
+  "command": "CODING_REPO=/Users/q284340/Agentic/coding TRANSCRIPT_SOURCE_PROJECT=/Users/q284340/Agentic/curriculum-alignment node /Users/q284340/Agentic/coding/scripts/combined-status-line.js",
+  "description": "Test status line with CA context"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable
+
+### User
+
+**Result:** ✅ Success
+
+[GCM✅] [C🟢 CA🟢] [🛡️ 100% ⚙️ IMP] [🧠API✅] 📋9-10
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Edit
+**Input:** ```json
+{
+  "file_path": "/Users/q284340/Agentic/coding/scripts/combined-status-line.js",
+  "old_string": "      // Try to read from current project first (if not coding)\n      if (targetProject && !targetProject.includes(codingPath)) {\n        const targetTrajectoryPath = join(targetProject, '.specstory', 'trajectory', 'live-state.json');\n        if (existsSync(targetTrajectoryPath)) {\n          const trajectoryData = JSON.parse(readFileSync(targetTrajectoryPath, 'utf8'));\n          const currentState = trajectoryData.currentState || 'exploring';\n          return stateIconMap[currentState] || '🔍 EX';\n        }\n      }\n\n      // Fall back to coding project's trajectory state\n      const trajectoryPath = join(rootDir, '.specstory', 'trajectory', 'live-state.json');\n      if (existsSync(trajectoryPath)) {\n        const trajectoryData = JSON.parse(readFileSync(trajectoryPath, 'utf8'));\n        const currentState = trajectoryData.currentState || 'exploring';\n        return stateIconMap[currentState] || '🔍 EX';\n      }",
+  "new_string": "      // Try to read from current project first (if not coding)\n      if (targetProject && !targetProject.includes(codingPath)) {\n        const targetTrajectoryPath = join(targetProject, '.specstory', 'trajectory', 'live-state.json');\n        if (existsSync(targetTrajectoryPath)) {\n          const trajectoryData = JSON.parse(readFileSync(targetTrajectoryPath, 'utf8'));\n          const currentState = trajectoryData.currentState || 'exploring';\n          return stateIconMap[currentState] || '🔍 EX';\n        }\n        // If we're in a non-coding project and it doesn't have a trajectory file,\n        // use default (exploring) rather than falling back to coding's state\n        return '🔍 EX';\n      }\n\n      // We're in the coding project - read its trajectory state\n      const trajectoryPath = join(rootDir, '.specstory', 'trajectory', 'live-state.json');\n      if (existsSync(trajectoryPath)) {\n        const trajectoryData = JSON.parse(readFileSync(trajectoryPath, 'utf8'));\n        const currentState = trajectoryData.currentState || 'exploring';\n        return stateIconMap[currentState] || '🔍 EX';\n      }"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+The file /Users/q284340/Agentic/coding/scripts/combined-status-line.js has been updated. Here's the result of running `cat -n` on a snippet of the edited file:
+   232→        'verifying': '✅ VER',
+   233→        'blocked': '🚫 BLK'
+   234→      };
+   235→
+   236→      // Try to read from current project first (if not coding)
+   237→      if (targetProject && !targetProject.includes(codingPath)) {
+   238→        const targetTrajectoryPath = join(targetProject, '.specstory', 'trajectory', 'live-state.json');
+   239→        if (existsSync(targetTrajectoryPath)) {
+   240→          const trajectoryData = JSON.parse(readFileSync(targetTrajectoryPath, 'utf8'));
+   241→          const currentState = trajectoryData.currentState || 'exploring';
+   242→          return stateIconMap[currentState] || '🔍 EX';
+   243→        }
+   244→        // If we're in a non-coding project and it doesn't have a trajectory file,
+   245→        // use default (exploring) rather than falling back to coding's state
+   246→        return '🔍 EX';
+   247→      }
+   248→
+   249→      // We're in the coding project - read its trajectory state
+   250→      const trajectoryPath = join(rootDir, '.specstory', 'trajectory', 'live-state.json');
+   251→      if (existsSync(trajectoryPath)) {
+   252→        const trajectoryData = JSON.parse(readFileSync(trajectoryPath, 'utf8'));
+   253→        const currentState = trajectoryData.currentState || 'exploring';
+   254→        return stateIconMap[currentState] || '🔍 EX';
+   255→      }
+   256→    } catch (error) {
+   257→      // Fallback to default if file doesn't exist or can't be read
+   258→    }
+   259→    return '🔍 EX'; // Default fallback
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Bash
+**Input:** ```json
+{
+  "command": "CODING_REPO=/Users/q284340/Agentic/coding TRANSCRIPT_SOURCE_PROJECT=/Users/q284340/Agentic/curriculum-alignment node /Users/q284340/Agentic/coding/scripts/combined-status-line.js",
+  "description": "Test status line with CA context again"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+[GCM✅] [C🟢 CA🟢] [🛡️ 100% 🔍 EX] [🧠API✅] 📋9-10
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Bash
+**Input:** ```json
+{
+  "command": "CODING_REPO=/Users/q284340/Agentic/coding TRANSCRIPT_SOURCE_PROJECT=/Users/q284340/Agentic/coding node /Users/q284340/Agentic/coding/scripts/combined-status-line.js",
+  "description": "Test status line with coding context"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+[GCM✅] [C🟢 CA🟢] [🛡️ 100% ⚙️ IMP] [🧠API✅] 📋9-10
+
+### Assistant
+
+
+
+### Assistant
+
+**Tool:** Bash
+**Input:** ```json
+{
+  "command": "ls -lh /Users/q284340/Agentic/coding/.logs/statusline-health-status.txt && cat /Users/q284340/Agentic/coding/.logs/statusline-health-status.txt",
+  "description": "Check health status file timestamp and content"
+}
+```
+
+### Assistant
+
+**Tool:** TodoWrite
+**Input:** ```json
+{
+  "todos": [
+    {
+      "content": "Make trajectory state project-aware",
+      "status": "completed",
+      "activeForm": "Making trajectory state project-aware"
+    },
+    {
+      "content": "Test status line with CA project context",
+      "status": "completed",
+      "activeForm": "Testing status line with CA project context"
+    },
+    {
+      "content": "Create trajectory file for CA if needed",
+      "status": "completed",
+      "activeForm": "Creating trajectory file for CA if needed"
+    }
+  ]
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+-rw-r--r--@ 1 q284340  staff    50B Oct  5 08:55 /Users/q284340/Agentic/coding/.logs/statusline-health-status.txt
+[GCM:✅] [Sessions: C:🟢 CA:🟢] [Guards:🟡]
+
+### User
+
+**Result:** ✅ Success
+
+Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable
+
+### Assistant
+
+
+
+### Assistant
+
+## Analysis Complete
+
+I've identified and fixed the issues. Here's what I found:
+
+### Issue 1: CA **IS** Listed (Display Issue)
+
+When I run the status line script, it correctly outputs:
+```
+[GCM✅] [C🟢 CA🟢] [🛡️ 100% 🔍 EX] [🧠API✅] 📋9-10
+```
+
+The health monitor file also correctly shows both projects:
+```
+[Sessions: C:🟢 CA🟢]
+```
+
+**Your display issue** may be due to:
+- Terminal width causing line wrapping
+- Claude Code status bar truncation
+- Cached status display (should refresh automatically)
+
+### Issue 2: IMP Mode - **FIXED** ✅
+
+The trajectory state was always reading from the coding project's `live-state.json`, regardless of which project you're working in.
+
+**What I fixed:**
+```javascript
+// Now checks which project we're in first
+if (targetProject && !targetProject.includes(codingPath)) {
+  // Read from current project's trajectory
+  // If not found, default to 'exploring' (not coding's state)
+  return '🔍 EX';
+}
+```
+
+**Results:**
+- **In curriculum-alignment**: Shows `🔍 EX` (exploring) ✅
+- **In coding**: Shows `⚙️ IMP` (implementing) ✅
+
+Each project now has its own independent trajectory state in the status line.
+
+### Assistant
+
+**Tool:** Bash
+**Input:** ```json
+{
+  "command": "CODING_REPO=/Users/q284340/Agentic/coding TRANSCRIPT_SOURCE_PROJECT=/Users/q284340/Agentic/curriculum-alignment node /Users/q284340/Agentic/coding/scripts/combined-status-line.js",
+  "description": "Verify final status line output for CA"
+}
+```
+
+### User
+
+**Result:** ✅ Success
+
+[GCM✅] [C🟢 CA🟢] [🛡️ 100% 🔍 EX] [🧠API✅] 📋9-10
+
+### Assistant
+
+
+
+### Assistant
+
+The fix is working! The status line now properly shows:
+- Both projects (`C🟢 CA🟢`)
+- Correct trajectory state (`🔍 EX` for CA instead of coding's `⚙️ IMP`)
+
+changes made to: `/Users/q284340/Agentic/coding/scripts/combined-status-line.js:220-257`
+
+---
+

@@ -1,0 +1,51 @@
+overview:
+  description: |
+    {DOMAIN_NAME} expert domain.
+    {DESCRIPTION}
+  scope: |
+    {SCOPE_DETAILS}
+
+core_implementation:
+  primary_files:
+    - path: {PRIMARY_PATH}
+      purpose: {PURPOSE}
+
+  key_conventions:
+    - name: {CONVENTION_NAME}
+      summary: {SUMMARY}
+
+key_operations:
+  - name: {OPERATION_NAME}
+    when_to_use: {WHEN}
+    approach: |
+      {APPROACH}
+    examples:
+      - type: {TYPE}
+        message: "{MESSAGE}"
+    pitfalls:
+      - what: {PITFALL}
+        why: {REASON}
+        instead: {ALTERNATIVE}
+
+patterns:
+  - name: {PATTERN_NAME}
+    implementation: |
+      {IMPLEMENTATION}
+    trade_offs:
+      - advantage: {ADVANTAGE}
+        cost: {COST}
+    real_examples: []
+
+safety_protocols:
+  - protocol: {PROTOCOL_NAME}
+    description: {DESCRIPTION}
+    rationale: {RATIONALE}
+
+best_practices:
+  - practice: {PRACTICE}
+    evidence: {EVIDENCE}
+    timestamp: YYYY-MM-DD
+
+known_issues: []
+
+potential_enhancements: []

@@ -1,0 +1,293 @@
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from codebase_rag.providers.base import (
+    GoogleProvider,
+    ModelProvider,
+    OllamaProvider,
+    OpenAIProvider,
+    get_provider,
+    list_providers,
+    register_provider,
+)
+
+
+class TestProviderRegistry:
+    """Test provider registry functionality."""
+
+    def test_get_valid_providers(self) -> None:
+        """Test getting valid provider instances."""
+        google_provider = get_provider(
+            "google", api_key="test-key", provider_type="gla"
+        )
+        assert isinstance(google_provider, GoogleProvider)
+        assert google_provider.provider_name == "google"
+
+        openai_provider = get_provider("openai", api_key="test-key")
+        assert isinstance(openai_provider, OpenAIProvider)
+        assert openai_provider.provider_name == "openai"
+
+        ollama_provider = get_provider("ollama", endpoint="http://localhost:11434/v1")
+        assert isinstance(ollama_provider, OllamaProvider)
+        assert ollama_provider.provider_name == "ollama"
+
+    def test_get_invalid_provider(self) -> None:
+        """Test that invalid provider names raise ValueError."""
+        with pytest.raises(ValueError, match="Unknown provider 'invalid_provider'"):
+            get_provider("invalid_provider")
+
+    def test_list_providers(self) -> None:
+        """Test listing available providers."""
+        providers = list_providers()
+        assert "google" in providers
+        assert "openai" in providers
+        assert "ollama" in providers
+        assert len(providers) >= 3
+
+    def test_register_custom_provider(self) -> None:
+        """Test registering a custom provider."""
+
+        class CustomProvider(ModelProvider):
+            @property
+            def provider_name(self) -> str:
+                return "custom"
+
+            def validate_config(self) -> None:
+                pass
+
+            def create_model(self, model_id: str, **kwargs: Any) -> str:
+                return f"custom_model:{model_id}"
+
+        register_provider("custom", CustomProvider)
+
+        providers = list_providers()
+        assert "custom" in providers
+
+        custom_provider = get_provider("custom")
+        assert isinstance(custom_provider, CustomProvider)
+        assert custom_provider.provider_name == "custom"
+
+
+class TestGoogleProvider:
+    """Test Google provider functionality."""
+
+    def test_google_gla_configuration(self) -> None:
+        """Test Google GLA provider configuration."""
+        provider = GoogleProvider(api_key="test-key", provider_type="gla")
+        assert provider.provider_name == "google"
+        assert provider.api_key == "test-key"
+        assert provider.provider_type == "gla"
+
+        provider.validate_config()
+
+    def test_google_vertex_configuration(self) -> None:
+        """Test Google Vertex AI provider configuration."""
+        provider = GoogleProvider(
+            provider_type="vertex",
+            project_id="test-project",
+            region="us-central1",
+            service_account_file="/path/to/service-account.json",
+        )
+        assert provider.provider_name == "google"
+        assert provider.provider_type == "vertex"
+        assert provider.project_id == "test-project"
+
+        provider.validate_config()
+
+    def test_google_gla_validation_error(self) -> None:
+        """Test that GLA provider validation fails without API key."""
+        provider = GoogleProvider(provider_type="gla")
+
+        with pytest.raises(ValueError, match="Gemini GLA provider requires api_key"):
+            provider.validate_config()
+
+    def test_google_vertex_validation_error(self) -> None:
+        """Test that Vertex provider validation fails without project_id."""
+        provider = GoogleProvider(provider_type="vertex")
+
+        with pytest.raises(
+            ValueError, match="Gemini Vertex provider requires project_id"
+        ):
+            provider.validate_config()
+
+    def test_google_thinking_budget(self) -> None:
+        """Test Google provider with thinking budget."""
+        provider = GoogleProvider(
+            api_key="test-key", provider_type="gla", thinking_budget=5000
+        )
+        assert provider.thinking_budget == 5000
+
+
+class TestOpenAIProvider:
+    """Test OpenAI provider functionality."""
+
+    def test_openai_configuration(self) -> None:
+        """Test OpenAI provider configuration."""
+        provider = OpenAIProvider(
+            api_key="sk-test-key", endpoint="https://api.openai.com/v1"
+        )
+        assert provider.provider_name == "openai"
+        assert provider.api_key == "sk-test-key"
+        assert provider.endpoint == "https://api.openai.com/v1"
+
+        provider.validate_config()
+
+    def test_openai_validation_error(self) -> None:
+        """Test that OpenAI provider validation fails without API key."""
+        provider = OpenAIProvider()
+
+        with pytest.raises(ValueError, match="OpenAI provider requires api_key"):
+            provider.validate_config()
+
+    def test_openai_custom_endpoint(self) -> None:
+        """Test OpenAI provider with custom endpoint."""
+        provider = OpenAIProvider(
+            api_key="sk-test-key", endpoint="https://api.custom-openai.com/v1"
+        )
+        assert provider.endpoint == "https://api.custom-openai.com/v1"
+
+
+class TestOllamaProvider:
+    """Test Ollama provider functionality."""
+
+    def test_ollama_configuration(self) -> None:
+        """Test Ollama provider configuration."""
+        provider = OllamaProvider(
+            endpoint="http://localhost:11434/v1", api_key="ollama"
+        )
+        assert provider.provider_name == "ollama"
+        assert provider.endpoint == "http://localhost:11434/v1"
+        assert provider.api_key == "ollama"
+
+    def test_ollama_custom_endpoint(self) -> None:
+        """Test Ollama provider with custom endpoint."""
+        provider = OllamaProvider(
+            endpoint="http://remote-ollama:11434/v1", api_key="custom-key"
+        )
+        assert provider.endpoint == "http://remote-ollama:11434/v1"
+        assert provider.api_key == "custom-key"
+
+    @patch("httpx.Client")
+    def test_ollama_validation_success(self, mock_client: Any) -> None:
+        """Test Ollama validation when server is running."""
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_client.return_value.__enter__.return_value.get.return_value = mock_response
+
+        provider = OllamaProvider()
+        provider.validate_config()
+
+    @patch("httpx.Client")
+    def test_ollama_validation_server_not_running(self, mock_client: Any) -> None:
+        """Test Ollama validation when server is not running."""
+        mock_response = MagicMock()
+        mock_response.status_code = 404
+        mock_client.return_value.__enter__.return_value.get.return_value = mock_response
+
+        provider = OllamaProvider()
+        with pytest.raises(ValueError, match="Ollama server not responding"):
+            provider.validate_config()
+
+    @patch("httpx.Client")
+    def test_ollama_validation_connection_error(self, mock_client: Any) -> None:
+        """Test Ollama validation when connection fails."""
+        import httpx
+
+        mock_client.return_value.__enter__.return_value.get.side_effect = (
+            httpx.ConnectError("Connection failed")
+        )
+
+        provider = OllamaProvider()
+        with pytest.raises(ValueError, match="Ollama server not responding"):
+            provider.validate_config()
+
+
+class TestModelCreation:
+    """Test model creation through providers."""
+
+    @patch("codebase_rag.providers.base.PydanticGoogleProvider")
+    @patch("codebase_rag.providers.base.GoogleModel")
+    def test_google_model_creation_without_thinking_budget(
+        self, mock_google_model: Any, mock_google_provider: Any
+    ) -> None:
+        """Test Google model creation without thinking budget."""
+        provider = GoogleProvider(api_key="test-key", provider_type="gla")
+
+        mock_model = MagicMock()
+        mock_google_model.return_value = mock_model
+
+        provider.create_model("gemini-2.5-pro")
+
+        mock_google_model.assert_called_once()
+        call_kwargs = mock_google_model.call_args[1]
+        assert "settings" not in call_kwargs
+
+    @patch("codebase_rag.providers.base.PydanticGoogleProvider")
+    @patch("codebase_rag.providers.base.GoogleModel")
+    @patch("codebase_rag.providers.base.GoogleModelSettings")
+    def test_google_model_creation_with_thinking_budget(
+        self,
+        mock_model_settings: Any,
+        mock_google_model: Any,
+        mock_google_provider: Any,
+    ) -> None:
+        """Test Google model creation with thinking budget."""
+        provider = GoogleProvider(
+            api_key="test-key", provider_type="gla", thinking_budget=5000
+        )
+
+        mock_model = MagicMock()
+        mock_google_model.return_value = mock_model
+        mock_settings = MagicMock()
+        mock_model_settings.return_value = mock_settings
+
+        provider.create_model("gemini-2.0-flash-thinking-exp")
+
+        mock_model_settings.assert_called_once_with(
+            google_thinking_config={"thinking_budget": 5000}
+        )
+
+        mock_google_model.assert_called_once()
+        call_kwargs = mock_google_model.call_args[1]
+        assert "settings" in call_kwargs
+        assert call_kwargs["settings"] == mock_settings
+
+    @patch("codebase_rag.providers.base.PydanticOpenAIProvider")
+    @patch("codebase_rag.providers.base.OpenAIResponsesModel")
+    def test_openai_model_creation(
+        self, mock_openai_model: Any, mock_openai_provider: Any
+    ) -> None:
+        """Test OpenAI model creation."""
+        provider = OpenAIProvider(api_key="sk-test-key")
+
+        mock_model = MagicMock()
+        mock_openai_model.return_value = mock_model
+
+        provider.create_model("gpt-4o")
+
+        mock_openai_provider.assert_called_once_with(
+            api_key="sk-test-key", base_url="https://api.openai.com/v1"
+        )
+        mock_openai_model.assert_called_once_with(
+            "gpt-4o", provider=mock_openai_provider.return_value
+        )
+
+    @patch("codebase_rag.providers.base.PydanticOpenAIProvider")
+    @patch("codebase_rag.providers.base.OpenAIChatModel")
+    def test_ollama_model_creation(
+        self, mock_openai_chat_model: Any, mock_openai_provider: Any
+    ) -> None:
+        """Test Ollama model creation (uses OpenAI interface)."""
+        with patch.object(OllamaProvider, "validate_config"):
+            provider = OllamaProvider()
+
+            mock_model = MagicMock()
+            mock_openai_chat_model.return_value = mock_model
+
+            provider.create_model("llama3.2")
+
+            mock_openai_provider.assert_called_once_with(
+                api_key="ollama", base_url="http://localhost:11434/v1"
+            )

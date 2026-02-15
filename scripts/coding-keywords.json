@@ -1,0 +1,56 @@
+{
+  "project": "coding",
+  "description": "Minimal Positive Keywords for Coding Infrastructure Classification",
+  "classification_version": "2.2-threshold-fix",
+  "keywords": {
+    "primary": [
+      "mcp-constraint-monitor", "semantic-analysis-system", "coding infrastructure",
+      "ReliableCodingClassifier", "PathAnalyzer", "KeywordMatcher", "SemanticAnalyzer",
+      "enhanced-transcript-monitor", "generate-proper-lsl-from-transcripts",
+      "post-session-logger", "LSL", "Live Session Logging", "UKB", "VKB", "CKB",
+      "update_knowledge_base", "view_knowledge_base", "SynchronizationAgent",
+      "constraint monitor", "LSL files", "LSL system", "coding session",
+      "batch facility", "generate-lsl", "ukb-cli.js", "vkb-cli.js"
+    ],
+    "secondary": [
+      "DeduplicationAgent", "DocumentationAgent", "CoordinatorAgent",
+      "WebSearchAgent", "KnowledgeGraphAgent", "SemanticAnalysisAgent",
+      "JSON-RPC", "MQTT broker", "json-rpc server",
+      "browser-access", "stagehand", "vscode-km-copilot",
+      "conversation-analyzer",
+      "knowledge-export", "graphology", "adaptive-classifier",
+      "workflow orchestration", "service orchestration",
+      "agent registry", "universal launcher", "fallback services"
+    ],
+    "file_patterns": [
+      "enhanced-transcript-monitor", "post-session-logger",
+      "reliable-coding-classifier", "semantic-analysis", "mcp-constraint-monitor",
+      "coding-keywords.json", "session-index.json", "ukb-cli.js", "vkb-cli.js"
+    ],
+    "path_patterns": [
+      "/coding/", "/Agentic/coding/", "knowledge-management/",
+      "semantic-analysis-system/", "integrations/mcp-", "src/live-logging/",
+      ".specstory/history/", "scripts/", "bin/coding"
+    ],
+    "mcp_patterns": [
+      "mcp__constraint-monitor", "mcp__semantic-analysis",
+      "determine_insights", "get_system_status", "search_knowledge"
+    ]
+  },
+  "exclusion_patterns": [],
+  "classification_rules": {
+    "minimum_score": 1,
+    "primary_weight": 4,
+    "secondary_weight": 2,
+    "file_patterns_weight": 3,
+    "path_patterns_weight": 3,
+    "mcp_patterns_weight": 4,
+    "exclusion_penalty": 0,
+    "processing_timeout_ms": 5
+  },
+  "analysis_focus": [
+    "coding infrastructure development", "LSL system maintenance",
+    "MCP server implementation", "knowledge management workflows",
+    "semantic analysis system", "constraint monitoring"
+  ]
+}
