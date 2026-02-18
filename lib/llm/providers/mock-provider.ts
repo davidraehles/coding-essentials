@@ -46,7 +46,7 @@ export class MockProvider extends BaseProvider {
     }
 
     const agentType = request.agentId || request.operationType || 'default';
-    const prompt = request.messages.map(m => m.content).join('\n');
+    const prompt = request.prompt || request.messages.map(m => m.content).join('\n');
 
     const result = await this.mockService.mockLLMCall(agentType, prompt, this.repositoryPath);
 

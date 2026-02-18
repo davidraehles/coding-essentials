@@ -60,15 +60,15 @@ export class LLMCache {
   /**
    * Generate a cache key from prompt content and routing context
    */
-  static getCacheKey(prompt: string, operationType?: string): string {
-    const hash = LLMCache.simpleHash(prompt);
+  static getCacheKey(prompt: string, operationType?: string, precomputedHash?: string): string {
+    const hash = precomputedHash || LLMCache.simpleHash(prompt);
     return `${operationType || 'default'}:${hash}`;
   }
 
   /**
    * Simple hash function (same as used in all 3 existing consumers)
    */
-  private static simpleHash(str: string): string {
+  static simpleHash(str: string): string {
     let hash = 0;
     for (let i = 0; i < str.length; i++) {
       const char = str.charCodeAt(i);
