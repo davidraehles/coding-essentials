@@ -46,6 +46,10 @@ export interface LLMCompletionRequest {
   // Behavior flags
   skipCache?: boolean;
   forcePaid?: boolean;
+
+  // Optimized internal fields (pre-calculated to avoid redundant string ops)
+  prompt?: string;
+  promptHash?: string;
 }
 
 export interface LLMCompletionResult {
